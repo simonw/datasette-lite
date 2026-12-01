@@ -1520,6 +1520,31 @@ RELATIONSHIP_AUTO = "auto" in settings["fks"]
 RELATIONSHIPS = bool(RELATIONSHIP_PKS or RELATIONSHIP_FKS or RELATIONSHIP_AUTO)
 
 
+# ?label=table.column: the column shown for that table's rows wherever they
+# are linked to - Datasette's label_column, which it otherwise guesses from
+# a unique text column, a column called name or title, or the one column
+# that is not the id. Checked against the data database once it is imported.
+def parse_label(value):
+    "?label=people.full_name -> (table, column)"
+    table, dot, column = value.partition(".")
+    if not (table and dot and column):
+        raise ValueError("?label={}: expected table.column".format(value))
+    return table, column
+
+
+LABELS = [(value, parse_label(value)) for value in settings["labels"]]
+
+
+def check_labels(db):
+    for value, (table, column) in LABELS:
+        if not db[table].exists():
+            raise ValueError("?label={}: no table called {}".format(value, table))
+        if column not in db[table].columns_dict:
+            raise ValueError(
+                "?label={}: {} has no column called {}".format(value, table, column)
+            )
+
+
 def apply_relationships(db):
     """The ?pk= parameters, then ?fk=, then ?fk=auto, then an index on every
     foreign key column: Datasette only shows some relationships through an
@@ -1538,11 +1563,11 @@ def apply_relationships(db):
 
 
 import_sources = [source for source in sources if source[0] in IMPORT_TYPES]
-if import_sources or RELATIONSHIPS:
+if import_sources or RELATIONSHIPS or LABELS:
     for source_type, urls in import_sources:
         await prepare_import(source_type)
     if not import_sources:
-        # Just sqlite-utils, for the ?pk= and ?fk= parameters
+        # Just sqlite-utils, for the ?pk=, ?fk= and ?label= parameters
         await prepare_import("csv")
     import sqlite_utils
     db = sqlite_utils.Database("data.db")
@@ -1557,6 +1582,7 @@ if import_sources or RELATIONSHIPS:
     if RELATIONSHIPS:
         with step("Setting up relationships"):
             apply_relationships(db)
+    check_labels(db)
     # Datasette opens the file itself
     db.conn.close()
     del db
@@ -1603,6 +1629,18 @@ def config_from_pairs(pairs, config=None):
 
 if settings["config_pairs"]:
     config = config_from_pairs(settings["config_pairs"], config)
+
+if LABELS:
+    # label_column is table configuration in Datasette 1.0, metadata before it
+    if "config" in inspect.signature(Datasette.__init__).parameters:
+        if config is None:
+            config = {}
+        target = config
+    else:
+        target = metadata
+    tables = target.setdefault("databases", {}).setdefault("data", {}).setdefault("tables", {})
+    for value, (table, column) in LABELS:
+        tables.setdefault(table, {})["label_column"] = column
 
 def register_datasette_lite_plugin():
     """Datasette Lite's own plugin, which adds "Manage plugins" to the menu
@@ -2178,6 +2216,7 @@ async function startDatasette(settings) {
     config_pairs: settings.configPairs || [],
     pks: settings.pks || [],
     fks: settings.fks || [],
+    labels: settings.labels || [],
     memory: !!settings.memory,
     root: !!settings.root,
     base_url: settings.baseUrl,
