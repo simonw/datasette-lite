@@ -208,19 +208,20 @@ SQL will be executed before any CSV imports, so you can use initial SQL to creat
 
 Tables imported from CSV, JSON and Parquet files have no primary keys and no foreign keys, so Datasette cannot show their relationships: a `director_id` column is just a number, and a table that links movies to actors is just a table. Datasette 1.0a45 and later [detect many-to-many relationships](https://docs.datasette.io/en/latest/many_to_many.html) from foreign keys, but only between tables that have them.
 
-Two parameters declare keys for the tables in the `data` database, once every file in the URL has been imported. Both can be repeated:
+Three parameters describe the tables in the `data` database, once every file in the URL has been imported. Each can be repeated:
 
 - `?pk=movies.id` makes `id` the primary key of the `movies` table. A compound key lists its columns with commas: `?pk=movie_actors.movie_id,person_id`.
 - `?fk=movie_actors.movie_id:movies` makes `movie_actors.movie_id` a foreign key to the primary key of `movies`, which must have a single-column primary key - add a `?pk=` for it first if the file does not provide one. To point at another column, name it: `?fk=movie_actors.movie_id:movies.id`.
+- `?label=people.full_name` makes `full_name` the column shown for a person wherever one is linked to. Datasette guesses a label column when a table has a column called `name` or `title`, a single unique text column, or just an `id` and one other column; `?label=` is for tables where that guess fails or picks the wrong column.
 
-Tables are named after their files, as described above. Here are three CSV files from this repository - movies, people and a `movie_actors` table with a `role` column - [loaded with their keys declared](https://lite.datasette.io/?csv=https://github.com/simonw/datasette-lite/blob/main/tests/fixtures/movies.csv&csv=https://github.com/simonw/datasette-lite/blob/main/tests/fixtures/people.csv&csv=https://github.com/simonw/datasette-lite/blob/main/tests/fixtures/movie_actors.csv&pk=movies.id&pk=people.id&pk=movie_actors.movie_id,person_id&fk=movie_actors.movie_id:movies&fk=movie_actors.person_id:people&fk=movies.director_id:people#/data/movies):
+Tables are named after their files, as described above. Here are three CSV files from this repository - movies, people with a `full_name` column, and a `movie_actors` table with a `role` column - [loaded with their keys declared](https://lite.datasette.io/?csv=https://github.com/simonw/datasette-lite/blob/main/tests/fixtures/movies.csv&csv=https://github.com/simonw/datasette-lite/blob/main/tests/fixtures/people.csv&csv=https://github.com/simonw/datasette-lite/blob/main/tests/fixtures/movie_actors.csv&pk=movies.id&pk=people.id&pk=movie_actors.movie_id,person_id&fk=movie_actors.movie_id:movies&fk=movie_actors.person_id:people&fk=movies.director_id:people&label=people.full_name#/data/movies):
 
     https://lite.datasette.io/?csv=.../movies.csv&csv=.../people.csv&csv=.../movie_actors.csv
       &pk=movies.id&pk=people.id&pk=movie_actors.movie_id,person_id
       &fk=movie_actors.movie_id:movies&fk=movie_actors.person_id:people
-      &fk=movies.director_id:people#/data/movies
+      &fk=movies.director_id:people&label=people.full_name#/data/movies
 
-The movies table shows each director as a link, and a "people via movie_actors" column with each movie's actors and their roles. Movies can be faceted and filtered by actor, and each person's row page lists their movies.
+The movies table shows each director as a link to their row, by name, and a "people via movie_actors" column with each movie's actors and their roles. Without `?label=people.full_name` those links would show the person's `id`. Movies can be faceted and filtered by actor, and each person's row page lists their movies.
 
 ### `?fk=auto`
 
@@ -234,7 +235,7 @@ Every foreign key column gets an index, since Datasette only shows relationships
 
 A parameter that cannot be applied - a table or column that does not exist, a column whose values are not unique - stops Datasette Lite from starting, with an error that names the parameter.
 
-Labels for related rows come from a column called `name` or `title`, as usual in Datasette. To choose another column, or to hide a relationship, use the configuration parameter described below, for example `?s.databases.data.tables.people.label_column=full_name`.
+`?label=` sets Datasette's `label_column` for the table. The other table configuration, such as hiding a relationship or choosing which extra columns its pills show, is available through the `?s.` configuration parameter described below.
 
 ## Starting with just an in-memory database
 

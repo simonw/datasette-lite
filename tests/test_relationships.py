@@ -1,7 +1,8 @@
 """?pk=table.column and ?fk=table.column:other_table give the tables imported
 from CSV, JSON and Parquet files primary and foreign keys, and ?fk=auto guesses
 them from column names - so that Datasette shows foreign key values as labelled
-links and detects many-to-many relationships through junction tables."""
+links and detects many-to-many relationships through junction tables.
+?label=table.column picks the column those labels come from."""
 import re
 from urllib.parse import quote
 
@@ -11,7 +12,8 @@ from playwright.sync_api import Page, expect
 from conftest import BOOT_TIMEOUT, boot, datasette_frame
 
 F = "tests/fixtures/"
-# movies(id, title, year, director_id), people(id, name), genres(id, name),
+# movies(id, title, year, director_id), people(id, full_name, born),
+# genres(id, name),
 # movie_actors(movie_id, person_id, role), movie_genres(movie_id, genre_id)
 MOVIES = "&".join(
     "csv=" + F + name + ".csv"
@@ -71,10 +73,11 @@ def test_pk_and_fk_parameters(page, static_server):
         static_server + "/?" + MOVIES
         + "&pk=movies.id&pk=people.id&pk=movie_actors.movie_id,person_id"
         + "&fk=movie_actors.movie_id:movies&fk=movie_actors.person_id:people.id"
-        + "&fk=movies.director_id:people#/data/movies",
+        + "&fk=movies.director_id:people&label=people.full_name#/data/movies",
         wait_for="td.col-director_id",
     )
-    # A plain foreign key: the director column shows labelled links
+    # A plain foreign key: the director column shows labelled links, using
+    # the ?label= column - people has no column Datasette would guess
     expect(frame.locator("td.col-director_id a").first).to_have_text("Ridley Scott")
     assert "id INTEGER PRIMARY KEY" in schema(page, "movies")
     actors = schema(page, "movie_actors")
@@ -126,7 +129,16 @@ def test_fk_auto_with_explicit_parameters(page, static_server):
     assert set(api(page, "/data/people.json?_extra=m2m")["m2m"]) == {"movie_actors"}
     # And the relationship filter works: the cast of Aliens
     cast = api(page, "/data/people.json?_shape=array&_m2m.movie_actors=2")
-    assert sorted(person["name"] for person in cast) == ["Michael Biehn", "Sigourney Weaver"]
+    assert sorted(person["full_name"] for person in cast) == ["Michael Biehn", "Sigourney Weaver"]
+
+
+def test_without_label_parameter_links_show_the_key(page, static_server):
+    frame = boot(
+        page,
+        static_server + "/?" + MOVIES + "&pk=people.id&fk=movies.director_id:people#/data/movies",
+        wait_for="td.col-director_id",
+    )
+    expect(frame.locator("td.col-director_id a").first).to_have_text("3")
 
 
 @pytest.mark.parametrize(
@@ -139,6 +151,8 @@ def test_fk_auto_with_explicit_parameters(page, static_server):
         ),
         ("pk=movies", "?pk=movies: expected table.column or table.column1,column2"),
         ("fk=auto&fk=movies.id:nowhere", "?fk=movies.id:nowhere: no table called nowhere"),
+        ("label=people.nope", "?label=people.nope: people has no column called nope"),
+        ("label=people", "?label=people: expected table.column"),
     ),
 )
 def test_bad_parameter_stops_startup(page, static_server, params, message):

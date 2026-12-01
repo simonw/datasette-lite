@@ -64,6 +64,8 @@ let startup = {
   // "Relationships" in webworker.js
   pks: urlParams.getAll("pk"),
   fks: urlParams.getAll("fk"),
+  // ?label=table.column - the column shown for that table's rows
+  labels: urlParams.getAll("label"),
   // ?s.key=value, any number of times: the same as datasette -s key value
   configPairs: [...urlParams].filter(([key]) => key.startsWith("s.") && key.length > 2)
     .map(([key, value]) => [key.slice(2), value]),
