@@ -1361,10 +1361,189 @@ def import_rows(db, bit, source_type, source_bytes):
         db[bit].insert_all(df.to_dict(orient="records"), alter=True)
 
 
+# Relationships: ?pk=table.column and ?fk=table.column:other_table declare
+# primary keys and foreign keys for the tables of the data database, so that
+# Datasette shows foreign key values as labelled links and detects the
+# many-to-many relationships that go through junction tables. ?fk=auto guesses
+# them from column names. They are applied once every file in the URL has been
+# imported, and again after a "Load" button imports another file. A parameter
+# that cannot be applied stops Datasette from starting, with a message that
+# names it: the loading screen is gone by the time anyone could read a warning.
+def parse_pk(value):
+    "?pk=movies.id or ?pk=movie_actors.movie_id,person_id -> (table, columns)"
+    table, dot, columns = value.partition(".")
+    columns = [column.strip() for column in columns.split(",") if column.strip()]
+    if not (table and dot and columns):
+        raise ValueError(
+            "?pk={}: expected table.column or table.column1,column2".format(value)
+        )
+    return table, columns
+
+
+def parse_fk(value):
+    """?fk=movie_actors.movie_id:movies or ?fk=movie_actors.movie_id:movies.id
+    -> (table, column, other_table, other_column or None for its primary key)"""
+    source, colon, target = value.partition(":")
+    table, dot, column = source.partition(".")
+    other_table, _, other_column = target.partition(".")
+    if not (colon and table and dot and column and other_table):
+        raise ValueError(
+            "?fk={}: expected table.column:other_table "
+            "or table.column:other_table.column".format(value)
+        )
+    return table, column, other_table, other_column or None
+
+
+def quote_identifier(name):
+    return "[{}]".format(name.replace("]", "]]"))
+
+
+def values_unique(db, table, columns):
+    "True if these columns have no nulls and no repeated value, or pair of values"
+    quoted = [quote_identifier(column) for column in columns]
+    sql = (
+        "select exists (select 1 from {table} where {nulls})"
+        " or exists (select 1 from {table} group by {columns} having count(*) > 1)"
+    ).format(
+        table=quote_identifier(table),
+        nulls=" or ".join("{} is null".format(column) for column in quoted),
+        columns=", ".join(quoted),
+    )
+    return not db.execute(sql).fetchone()[0]
+
+
+def set_primary_key(db, table, columns, param):
+    "Make columns the primary key of table, unless they are already"
+    if not db[table].exists():
+        raise ValueError("{}: no table called {}".format(param, table))
+    for column in columns:
+        if column not in db[table].columns_dict:
+            raise ValueError(
+                "{}: {} has no column called {}".format(param, table, column)
+            )
+    if db[table].pks == columns:
+        return
+    if not values_unique(db, table, columns):
+        raise ValueError(
+            "{}: {} cannot be the primary key of {}, its values are not unique "
+            "or some are null".format(param, ", ".join(columns), table)
+        )
+    db[table].transform(pk=columns[0] if len(columns) == 1 else tuple(columns))
+
+
+def add_foreign_key(db, table, column, other_table, other_column, param):
+    "Make column a foreign key to other_table - to its primary key by default"
+    if not db[table].exists():
+        raise ValueError("{}: no table called {}".format(param, table))
+    if column not in db[table].columns_dict:
+        raise ValueError("{}: {} has no column called {}".format(param, table, column))
+    if not db[other_table].exists():
+        raise ValueError("{}: no table called {}".format(param, other_table))
+    if other_column is None:
+        pks = db[other_table].pks
+        if pks == ["rowid"] or len(pks) != 1:
+            raise ValueError(
+                "{}: {} has no single-column primary key - add ?pk={}.column, "
+                "or name the column as ?fk={}.{}:{}.column".format(
+                    param, other_table, other_table, table, column, other_table
+                )
+            )
+        other_column = pks[0]
+    elif other_column not in db[other_table].columns_dict:
+        raise ValueError(
+            "{}: {} has no column called {}".format(param, other_table, other_column)
+        )
+    for fk in db[table].foreign_keys:
+        if fk.column == column and (fk.other_table, fk.other_column) != (other_table, other_column):
+            raise ValueError(
+                "{}: {}.{} is already a foreign key to {}.{}".format(
+                    param, table, column, fk.other_table, fk.other_column
+                )
+            )
+    db[table].add_foreign_key(column, other_table, other_column, ignore=True)
+
+
+def auto_relationships(db):
+    """?fk=auto: a column called X_id is a foreign key to the table called X,
+    Xs or Xes - or Xies when X ends in y - if there is one whose id column
+    has unique values, which becomes that table's primary key. Columns that
+    are already foreign keys are left alone, as are irregular plurals such as
+    person_id and people. A table whose only two such columns are its only
+    key, and in which no pair of values appears twice, gets those two columns
+    as its primary key, so that Datasette can edit the links through it.
+    Returns the primary keys and foreign keys to add, in that order."""
+    tables = db.table_names()
+    by_lower = {name.lower(): name for name in tables}
+    pks = []
+    fks = []
+    for table in tables:
+        existing = {fk.column for fk in db[table].foreign_keys}
+        found = []
+        for column in db[table].columns_dict:
+            if column in existing or len(column) <= 3 or not column.lower().endswith("_id"):
+                continue
+            stem = column[:-3].lower()
+            candidates = [stem, stem + "s", stem + "es"]
+            if stem.endswith("y"):
+                candidates.append(stem[:-1] + "ies")
+            for candidate in candidates:
+                other = by_lower.get(candidate)
+                if other is None or other == table:
+                    continue
+                other_pks = db[other].pks
+                if other_pks == ["rowid"]:
+                    other_column = next(
+                        (c for c in db[other].columns_dict if c.lower() == "id"), None
+                    )
+                    if other_column is None or not values_unique(db, other, [other_column]):
+                        continue
+                    if (other, [other_column]) not in pks:
+                        pks.append((other, [other_column]))
+                elif len(other_pks) == 1:
+                    other_column = other_pks[0]
+                else:
+                    continue
+                fks.append((table, column, other, other_column))
+                found.append(column)
+                break
+        if len(found) == 2 and db[table].pks == ["rowid"] and values_unique(db, table, found):
+            pks.append((table, found))
+    return pks, fks
+
+
+# Parsed now so that a typo is reported before anything is imported
+RELATIONSHIP_PKS = [(value, parse_pk(value)) for value in settings["pks"]]
+RELATIONSHIP_FKS = [
+    (value, parse_fk(value)) for value in settings["fks"] if value != "auto"
+]
+RELATIONSHIP_AUTO = "auto" in settings["fks"]
+RELATIONSHIPS = bool(RELATIONSHIP_PKS or RELATIONSHIP_FKS or RELATIONSHIP_AUTO)
+
+
+def apply_relationships(db):
+    """The ?pk= parameters, then ?fk=, then ?fk=auto, then an index on every
+    foreign key column: Datasette only shows some relationships through an
+    indexed column. Raises ValueError naming the parameter at fault."""
+    for value, (table, columns) in RELATIONSHIP_PKS:
+        set_primary_key(db, table, columns, "?pk=" + value)
+    for value, (table, column, other_table, other_column) in RELATIONSHIP_FKS:
+        add_foreign_key(db, table, column, other_table, other_column, "?fk=" + value)
+    if RELATIONSHIP_AUTO:
+        pks, fks = auto_relationships(db)
+        for table, columns in pks:
+            set_primary_key(db, table, columns, "?fk=auto")
+        for table, column, other_table, other_column in fks:
+            add_foreign_key(db, table, column, other_table, other_column, "?fk=auto")
+    db.index_foreign_keys()
+
+
 import_sources = [source for source in sources if source[0] in IMPORT_TYPES]
-if import_sources:
+if import_sources or RELATIONSHIPS:
     for source_type, urls in import_sources:
         await prepare_import(source_type)
+    if not import_sources:
+        # Just sqlite-utils, for the ?pk= and ?fk= parameters
+        await prepare_import("csv")
     import sqlite_utils
     db = sqlite_utils.Database("data.db")
     table_names = table_names_for(sources)
@@ -1375,6 +1554,9 @@ if import_sources:
             with step("Importing {} into table {}".format(file_name(url), bit)):
                 import_rows(db, bit, source_type, source_bytes)
             del source_bytes
+    if RELATIONSHIPS:
+        with step("Setting up relationships"):
+            apply_relationships(db)
     # Datasette opens the file itself
     db.conn.close()
     del db
@@ -1835,6 +2017,15 @@ async def load_source(source_type, url):
                     except Exception:
                         pass
                 raise
+            if RELATIONSHIPS:
+                # The page's ?pk= and ?fk= may apply to the new table too. The
+                # file has loaded, so a problem here is not a failed load.
+                try:
+                    apply_relationships(db)
+                except ValueError as ex:
+                    print("Relationships not applied after loading {}: {}".format(
+                        file_name(url), ex
+                    ))
 
         with step("Importing {} into table {}".format(file_name(url), table)):
             await data.execute_write_fn(write, block=True)
@@ -1985,6 +2176,8 @@ async function startDatasette(settings) {
     metadata_url: settings.metadataUrl || null,
     config_url: settings.configUrl || null,
     config_pairs: settings.configPairs || [],
+    pks: settings.pks || [],
+    fks: settings.fks || [],
     memory: !!settings.memory,
     root: !!settings.root,
     base_url: settings.baseUrl,

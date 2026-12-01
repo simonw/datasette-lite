@@ -59,6 +59,11 @@ let startup = {
   jsonUrls: urlParams.getAll("json").map(fixUrl),
   parquetUrls: urlParams.getAll("parquet").map(fixUrl),
   installUrls: urlParams.getAll("install"),
+  // ?pk=table.column and ?fk=table.column:other_table, any number of times,
+  // or ?fk=auto - primary and foreign keys for the imported tables, see
+  // "Relationships" in webworker.js
+  pks: urlParams.getAll("pk"),
+  fks: urlParams.getAll("fk"),
   // ?s.key=value, any number of times: the same as datasette -s key value
   configPairs: [...urlParams].filter(([key]) => key.startsWith("s.") && key.length > 2)
     .map(([key, value]) => [key.slice(2), value]),
