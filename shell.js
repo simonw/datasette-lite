@@ -57,6 +57,7 @@ let startup = {
   csvUrls: urlParams.getAll("csv").map(fixUrl),
   sqlUrls: urlParams.getAll("sql").map(fixUrl),
   jsonUrls: urlParams.getAll("json").map(fixUrl),
+  repos: urlParams.getAll("repo"),
   parquetUrls: urlParams.getAll("parquet").map(fixUrl),
   installUrls: urlParams.getAll("install"),
   // ?pk=table.column and ?fk=table.column:other_table, any number of times,
