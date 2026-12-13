@@ -218,6 +218,66 @@ function isOtherGithubUrl(install) {
 }
 // JS-END install
 
+// ?repo=owner/repo or ?repo=https://github.com/owner/repo
+async function githubRepoFiles(value) {
+  const source = githubSource(value);
+  if (!source) {
+    throw new Error(`?repo=${value} must be owner/repo or a GitHub repository URL`);
+  }
+  const {repo, ref} = source;
+  const step = startStep("Listing files in " + repo);
+  const api = `https://api.github.com/repos/${repo}`;
+  const dataFile = /\.(csv|tsv|json)$/i;
+  async function listing(url) {
+    const response = await fetch(url);
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(`Could not list ${repo}: HTTP ${response.status} ${error.message || response.statusText}`);
+    }
+    return response;
+  }
+  const directories = [api + "/contents" + (ref ? "?ref=" + encodeURIComponent(ref) : "")];
+  let files = [];
+  while (directories.length) {
+    const response = await listing(directories.shift());
+    const entries = await response.json();
+    for (const entry of entries) {
+      if (entry.type === "dir") {
+        directories.push(entry.url);
+      } else if (entry.type === "file" && entry.download_url && dataFile.test(entry.name)) {
+        files.push(entry.download_url);
+      }
+    }
+    // The Contents API stops at 1,000 entries per directory. Ask for the
+    // whole tree if a listing may be incomplete or we would run out of
+    // API requests before we could list the remaining directories.
+    const remaining = Number(response.headers.get("X-RateLimit-Remaining") ?? Infinity);
+    if (entries.length >= 1000 || (directories.length && directories.length >= remaining)) {
+      const treeRef = encodeURIComponent(ref || "HEAD");
+      const result = await listing(`${api}/git/trees/${treeRef}?recursive=1`);
+      const {tree, truncated} = await result.json();
+      if (truncated) {
+        throw new Error(`GitHub could not list all the files in ${repo}: the repository is too large`);
+      }
+      files = tree.filter(entry => entry.type === "blob" && dataFile.test(entry.path))
+        .map(entry => {
+          const path = entry.path.split("/").map(encodeURIComponent).join("/");
+          return `https://raw.githubusercontent.com/${repo}/${treeRef}/${path}`;
+        });
+      break;
+    }
+  }
+  if (!files.length) {
+    throw new Error(`No CSV, TSV or JSON files found in ${repo}`);
+  }
+  // Keep duplicate table names stable whichever listing we used. Each
+  // download starts now, without waiting for Python or the other files.
+  files.sort();
+  files.forEach(prefetch);
+  finishStep(step, {label: `Found ${files.length} data file${files.length === 1 ? "" : "s"} in ${repo}`});
+  return files;
+}
+
 // JS-BEGIN sqlite
 // Is this ?sqlite= a SQLite version number - 3.54.1, 3.54, 3.8.11.1?
 function isSqliteVersion(value) {
@@ -720,6 +780,7 @@ const STARTUP_PY = String.raw`
 import os, sys
 import csv
 import json
+from urllib.parse import unquote
 os.link = os.symlink
 # Recent platformdirs releases (imported by Datasette's vendored pint) call
 # os.geteuid(), which Pyodide does not provide
@@ -1232,10 +1293,10 @@ for sql_url in [url for kind, urls in sources if kind == "sql" for url in urls]:
     with step("Running SQL from " + file_name(sql_url)):
         sqlite3.connect("data.db").executescript(sql)
 
-# Import data from ?csv=URL CSV files/?json=URL JSON files/?parquet=URL files.
+# Import data from ?repo=, ?csv=, ?json= and ?parquet=.
 # These functions are also used to load more of them once Datasette is
 # running - see "Loading more data" below.
-IMPORT_TYPES = ("csv", "json", "parquet")
+IMPORT_TYPES = ("repo", "csv", "json", "parquet")
 
 
 def table_names_for(sources):
@@ -1248,16 +1309,20 @@ def table_names_for(sources):
         if source_type not in IMPORT_TYPES:
             continue
         for index, url in enumerate(urls):
-            bit = url.split("/")[-1].split(".")[0].split("?")[0]
+            if source_type == "repo":
+                bit = unquote(file_name(url)).rsplit(".", 1)[0]
+            else:
+                bit = url.split("/")[-1].split(".")[0].split("?")[0]
             bit = bit.strip()
             if not bit:
                 bit = "table"
             prefix = 0
             base_bit = bit
-            while bit in table_names:
+            # SQLite table names are case insensitive
+            while bit.lower() in table_names:
                 prefix += 1
                 bit = "{}_{}".format(base_bit, prefix)
-            table_names.add(bit)
+            table_names.add(bit.lower())
             assigned[(source_type, index)] = bit
     return assigned
 
@@ -1275,50 +1340,38 @@ async def prepare_import(source_type):
         await micropip.install("pyarrow")
 
 
-def import_rows(db, bit, source_type, source_bytes):
+def import_rows(db, bit, source_type, url, source_bytes):
     "Import a file into the table called bit of db, a sqlite_utils.Database"
+    from io import BytesIO, TextIOWrapper
+    from itertools import islice
     from sqlite_utils.utils import rows_from_file, TypeTracker, Format
-    if source_type == "csv":
+    from_repo = source_type == "repo"
+    if from_repo:
+        source_type = file_name(url).rsplit(".", 1)[-1].lower()
+    if source_type in ("csv", "tsv"):
+        fp = BytesIO(source_bytes)
         tracker = TypeTracker()
-        csv_bytes = source_bytes
-        with open("csv.csv", "wb") as fp:
-            fp.write(csv_bytes)
-
-        # Auto-detect CSV delimiter (comma vs semicolon)
-        sample_lines = csv_bytes.decode('utf-8', errors='ignore').splitlines()[:5]
-
-        # Count semicolons vs commas in the sample
-        semicolon_count = sum(line.count(';') for line in sample_lines)
-        comma_count = sum(line.count(',') for line in sample_lines)
-
-        if semicolon_count > comma_count and semicolon_count > 0:
-            # Use semicolon as delimiter
-            import csv as csv_module
-            from io import StringIO
-
-            csv_content = csv_bytes.decode('utf-8', errors='ignore')
-            csv_reader = csv_module.reader(StringIO(csv_content), delimiter=';')
-            rows = list(csv_reader)
-
-            if rows:
-                headers = rows[0]
-                data_rows = rows[1:]
-                dict_rows = [dict(zip(headers, row)) for row in data_rows]
-
-                db[bit].insert_all(
-                    tracker.wrap(dict_rows),
-                    alter=True
-                )
+        if source_type == "tsv":
+            delimiter = "\t"
         else:
-            # Use default comma delimiter
-            db[bit].insert_all(
-                tracker.wrap(rows_from_file(open("csv.csv", "rb"), Format.CSV)[0]),
-                alter=True
-            )
-
-        db[bit].transform(
-            types=tracker.types
-        )
+            # Auto-detect CSV delimiter (comma vs semicolon)
+            sample = b"".join(islice(fp, 5))
+            fp.seek(0)
+            delimiter = ";" if sample.count(b";") > sample.count(b",") else ","
+        if delimiter == ";":
+            reader = csv.reader(TextIOWrapper(fp, encoding="utf-8-sig", errors="ignore"), delimiter=";")
+            headers = next(reader, [])
+            rows = (dict(zip(headers, row)) for row in reader)
+        else:
+            rows, _ = rows_from_file(fp, Format.TSV if source_type == "tsv" else Format.CSV)
+        db[bit].insert_all(tracker.wrap(rows), alter=True)
+        if from_repo and not tracker.types:
+            # A file with just a header still gets an empty table
+            text = TextIOWrapper(BytesIO(source_bytes), encoding="utf-8-sig")
+            headers = next(csv.reader(text, delimiter=delimiter), [])
+            db[bit].create({column: str for column in headers} or {"value": str})
+        else:
+            db[bit].transform(types=tracker.types)
     elif source_type == "json":
         pk = None
         json_bytes = source_bytes
@@ -1346,6 +1399,16 @@ def import_rows(db, bit, source_type, source_bytes):
             ]
             if object_lists:
                 json_data = max(object_lists, key=len)
+        if from_repo:
+            # Repositories often include single documents like package.json,
+            # lists of strings or empty files alongside their tabular data.
+            if not isinstance(json_data, list):
+                json_data = [json_data]
+            if not json_data:
+                db[bit].create({"value": str})
+                return
+            if any(not isinstance(item, dict) or not item for item in json_data):
+                json_data = [{"value": item} for item in json_data]
         assert isinstance(json_data, list), "JSON data must be a list of objects"
         db[bit].insert_all(json_data, pk=pk, alter=True)
     elif source_type == "parquet":
@@ -1577,7 +1640,12 @@ if import_sources or RELATIONSHIPS or LABELS:
             bit = table_names[(source_type, index)]
             source_bytes = await fetch_bytes(url)
             with step("Importing {} into table {}".format(file_name(url), bit)):
-                import_rows(db, bit, source_type, source_bytes)
+                try:
+                    import_rows(db, bit, source_type, url, source_bytes)
+                except Exception as ex:
+                    if source_type == "repo":
+                        raise ValueError("Could not import {}: {}".format(url, ex)) from ex
+                    raise
             del source_bytes
     if RELATIONSHIPS:
         with step("Setting up relationships"):
@@ -1933,7 +2001,7 @@ const LOAD_PY = String.raw`
 import os
 from datasette.database import Database
 
-SOURCE_ORDER = ("csv", "sql", "json", "parquet")
+SOURCE_ORDER = ("repo", "csv", "sql", "json", "parquet")
 # fixtures.db and content.db, when nothing in the page's URL said what to load
 default_files = list(settings["default_files"])
 
@@ -2045,7 +2113,7 @@ async def load_source(source_type, url):
             db = sqlite_utils.Database(conn)
             existed = db[table].exists()
             try:
-                import_rows(db, table, source_type, source_bytes)
+                import_rows(db, table, source_type, url, source_bytes)
             except Exception:
                 if not existed:
                     # Do not leave half a table behind
@@ -2106,8 +2174,7 @@ function parseInstalls(installUrls) {
 async function startDatasette(settings) {
   let toLoad = [];
   let sources = [];
-  let needsDataDb = false;
-  let shouldLoadDefaults = true;
+  const repos = settings.repos || [];
   // Which version of Datasette to install? By default the most recent release
   // of any kind, alphas and betas included. ?ref=stable is the most recent
   // stable release, ?ref=1.0a11 (or any version number) is that exact release.
@@ -2150,22 +2217,17 @@ async function startDatasette(settings) {
     loadedSqliteUrls = sqliteUrls;
     loadedDatabaseFiles = databaseFiles(sqliteUrls);
     toLoad.push(...loadedDatabaseFiles);
-    shouldLoadDefaults = false;
   }
   ['csv', 'sql', 'json', 'parquet'].forEach(sourceType => {
     const urls = (settings[`${sourceType}Urls`] || []).filter(Boolean);
     if (urls.length) {
       sources.push([sourceType, urls]);
-      needsDataDb = true;
-      shouldLoadDefaults = false;
     }
   });
-  if (settings.memory) {
-    shouldLoadDefaults = false;
-  }
-  if (needsDataDb) {
+  if (sources.length || repos.length) {
     toLoad.push(["data.db", null]);
   }
+  const shouldLoadDefaults = !toLoad.length && !settings.memory;
   if (shouldLoadDefaults) {
     toLoad.push(["fixtures.db", "https://latest.datasette.io/fixtures.db"]);
     toLoad.push(["content.db", "https://datasette-io-files.s3.amazonaws.com/content.db"]);
@@ -2188,9 +2250,15 @@ async function startDatasette(settings) {
       fullStdLib: true
     });
   })();
-  // Together, so that a ?sqlite= with no wheel is reported straight away
-  // rather than once Pyodide has loaded
-  [self.pyodide, sqliteWheelUrl] = await Promise.all([loadingPyodide, sqliteWheelUrl]);
+  // Look up repositories and SQLite wheels while Pyodide loads.
+  const loadingRepos = Promise.all(repos.map(githubRepoFiles));
+  let repoFiles;
+  [self.pyodide, sqliteWheelUrl, repoFiles] = await Promise.all([
+    loadingPyodide, sqliteWheelUrl, loadingRepos
+  ]);
+  if (repoFiles.length) {
+    sources.unshift(["repo", repoFiles.flat()]);
+  }
   finishStep("pyodide");
   // One call, so the packages download together. setuptools is for
   // pkg_resources. What Pyodide reports as it loads them goes to the console.
