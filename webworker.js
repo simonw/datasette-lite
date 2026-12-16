@@ -1741,9 +1741,12 @@ def register_datasette_lite_plugin():
     return True
 
 
-register_datasette_lite_plugin()
-
 datasette_kwargs = {}
+if register_datasette_lite_plugin():
+    # Manage plugins creates a new Datasette on each in-place change. Give
+    # them the same internal database so saved labels survive. /tmp is
+    # private to this worker and separate from the files loaded by ?url=.
+    datasette_kwargs["internal"] = "/tmp/datasette-lite-internal.db"
 if config is not None:
     if "config" not in inspect.signature(Datasette.__init__).parameters:
         raise ValueError(
@@ -1927,11 +1930,10 @@ async def change_plugins(installs_json):
         raise
     previous = ds
     ds, bridge, active_installs = new_ds, new_bridge, wanted
-    for database in list(previous.databases.values()):
-        try:
-            database.close()
-        except Exception:
-            pass
+    try:
+        previous.close()  # Includes the old connections to the internal database
+    except Exception:
+        pass
     return "ok"
 
 

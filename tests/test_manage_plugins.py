@@ -89,6 +89,15 @@ def is_first_worker(page: Page):
     return page.evaluate("datasetteWorker === window.firstWorker")
 
 
+def saved_label(page: Page):
+    return datasette_frame(page).evaluate(
+        """async () => {
+            const response = await fetch("items.json?_extra=set_label_column_ui");
+            return (await response.json()).set_label_column_ui.saved;
+        }"""
+    )
+
+
 def start(page: Page, static_server):
     boot(page, static_server + "/?root=1&csv=tests/fixtures/items.csv#/data/items")
     assert plugin_names(page) == []
@@ -102,6 +111,19 @@ def test_install_and_remove_plugin_in_place(page, static_server, stream_plugin):
     """Adding and removing a plugin is done by the Datasette that is already
     running: nothing is loaded again, and changes to the data are kept"""
     search = start(page, static_server)
+    # "Set label column" stores the override in Datasette's internal database.
+    status = datasette_frame(page).evaluate(
+        """async () => {
+            const response = await fetch("items/-/set-label-column", {
+                method: "POST",
+                headers: {"content-type": "application/json"},
+                body: JSON.stringify({label_column: "qty"}),
+            });
+            return response.status;
+        }"""
+    )
+    assert status == 200
+    assert saved_label(page) == "qty"
 
     dialog = open_dialog(page)
     expect(dialog.locator(".mp-empty")).to_have_text("No plugins are installed.")
@@ -118,6 +140,7 @@ def test_install_and_remove_plugin_in_place(page, static_server, stream_plugin):
     assert plugin_names(page) == [PLUGIN]
     assert is_first_worker(page)
     assert inserted_rows(page) == 1
+    assert saved_label(page) == "qty"
     assert page.evaluate("location.search") == search + "&install=" + stream_plugin
     assert page.evaluate("location.hash") == "#/data/items"
     # Still signed in as root
@@ -136,6 +159,7 @@ def test_install_and_remove_plugin_in_place(page, static_server, stream_plugin):
     assert plugin_names(page) == []
     assert is_first_worker(page)
     assert inserted_rows(page) == 1
+    assert saved_label(page) == "qty"
     assert page.evaluate("location.search") == search
 
     # And back again: it is still installed, so this only registers it
