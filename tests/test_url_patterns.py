@@ -73,6 +73,15 @@ def test_csv_with_type_detection(page, static_server):
     ]
 
 
+def test_csv_with_extra_fields(page, static_server):
+    page.goto(static_server + "/?csv=" + F + "extra-fields.csv")
+    page.wait_for_function("document.getElementById('output').textContent.length", timeout=180 * 1000)
+    output = page.locator("#output")
+    expect(output).to_contain_text("extra-fields.csv has a row with more fields than the header")
+    expect(output).not_to_contain_text("RowError")
+    expect(output).not_to_contain_text("Gadget")
+
+
 def test_csv_semicolon_and_repeated(page, static_server):
     boot(page, static_server + "/?csv={F}semicolon.csv&csv={F}items.csv&csv={F}items.csv".format(F=F))
     base = iframe_base(page)
