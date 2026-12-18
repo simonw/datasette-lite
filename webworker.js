@@ -1106,12 +1106,6 @@ with step("Installing Datasette") as install_step:
 import re
 
 
-# Packages with an optional native extension that do not publish a pure
-# Python wheel. Only try these builds after micropip has checked Pyodide
-# and PyPI, so a compatible upstream wheel always wins.
-PURE_PYTHON_WHEELS = {"aiocsv": "1.4.2"}
-
-
 try:
     from packaging.requirements import Requirement
 except ImportError:
@@ -1137,15 +1131,19 @@ async def install_with_fallback(requirement, pre=False):
                 raise
             missing = Requirement(match.group(1))
             name = normalize_name(missing.name)
-            version = PURE_PYTHON_WHEELS.get(name)
-            if not version or name in tried or missing.url or version not in missing.specifier:
+            if name in tried or missing.url:
                 raise
             tried.add(name)
-        # Retry the original request with the dependency installed. This
-        # leaves all other version requirements in micropip's hands.
-        wheel = "{}-{}-py3-none-any.whl".format(name.replace("-", "_"), version)
-        with step("Installing pure Python wheel for {} {}".format(name, version)):
-            await micropip.install(settings["wheel_base_url"] + wheel)
+            # The parent already satisfied any marker, e.g. extra == "csv".
+            # Installing separately would lose the parent's extras.
+            missing.marker = None
+        # Ask micropip to resolve just the missing requirement against
+        # Lite's Simple API index. It still checks versions and wheel tags.
+        # PyPI is available for dependencies of the fallback wheel.
+        with step("Looking for a fallback wheel for " + name):
+            await micropip.install(
+                str(missing), pre=pre, index_urls=[settings["wheel_index"], "PYPI"]
+            )
 
 
 async def install_resolving_conflicts(requirement, attempts=5, pre=False):
@@ -2312,7 +2310,7 @@ async function startDatasette(settings) {
     pre,
     sqlite_version: sqliteWheelUrl ? settings.sqlite : null,
     sqlite_wheel_url: sqliteWheelUrl,
-    wheel_base_url: new URL("wheels/", self.location.href).href,
+    wheel_index: new URL("wheels", self.location.href).href,
     installs,
     metadata_url: settings.metadataUrl || null,
     config_url: settings.configUrl || null,

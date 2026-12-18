@@ -315,9 +315,9 @@ Plugins that load their own JavaScript and CSS now work, as do plugins that acce
 
 Because Datasette Lite runs a preview release of Datasette by default, `?install=` also picks the most recent preview release of each plugin - that is where plugin authors publish support for the Datasette alphas. Some plugins do not work with the latest alpha yet. If one misbehaves, add `?ref=stable` to run it against the stable Datasette release, which installs the plugin's stable release too.
 
-If a plugin needs [aiocsv](https://pypi.org/project/aiocsv/) and Pyodide and PyPI have no compatible wheel, Lite tries its own pure Python build of aiocsv 1.4.2. It downloads the wheel only if that version meets the plugin's requirements. This works with both `?install=` and **Manage plugins**.
+Some packages have a Python implementation and an optional C extension, but only publish platform-specific wheels. If Pyodide and PyPI have no compatible wheel for a plugin or one of its dependencies, Lite asks micropip to look in [its own wheel index](wheels/) for a compatible build. This works with both `?install=` and **Manage plugins**. If the package starts publishing a compatible wheel on PyPI, Lite picks it up automatically.
 
-To rebuild the wheel, run `uv run wheels/build-aiocsv.py`. The [build script](wheels/build-aiocsv.py) verifies the source archive from PyPI and omits the optional C extension so aiocsv uses its own Python parser. The fallback versions are listed in `PURE_PYTHON_WHEELS` in [webworker.js](webworker.js).
+To add another fallback to your own copy of Lite, put a tested pure Python wheel in `wheels/` and run `uv run wheels/build-index.py`. Serve the generated HTML files alongside the wheels. These follow the [Simple Repository API](https://packaging.python.org/en/latest/specifications/simple-repository-api/) and include SHA-256 hashes. To reproduce the included [aiocsv](https://pypi.org/project/aiocsv/) wheel, run `uv run wheels/build-aiocsv.py`. Its [build script](wheels/build-aiocsv.py) verifies the source archive from PyPI and omits the optional C extension.
 
 ### The Manage plugins dialog
 

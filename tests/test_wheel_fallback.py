@@ -1,4 +1,7 @@
 """Plugin dependencies with an optional native extension and no Pyodide wheel."""
+import runpy
+from urllib.parse import urlsplit
+
 import pytest
 from playwright.sync_api import expect
 
@@ -82,3 +85,33 @@ def test_install_plugin_wheel_in_place(page, static_server, generated_fixtures):
     assert requests == ["pypi", "fallback"]
     assert plugin_names(page) == ["datasette-lite-test-stream"]
     assert is_first_worker(page)
+
+
+def test_add_projects_to_the_index(page, static_server, tmp_path):
+    """Two new projects, with two releases of one. Only the index changes."""
+    for name, version in [("lite-one", "1.0"), ("lite-one", "2.0"), ("lite-two", "3.0")]:
+        module = tmp_path / (name.replace("-", "_") + ".py")
+        module.write_text(f'__version__ = "{version}"')
+        build_wheel(tmp_path, name, module, version)
+    build_index = runpy.run_path(str(root / "wheels" / "build-index.py"))["build_index"]
+    build_index(tmp_path)
+    downloaded = []
+
+    def serve_index(route):
+        path = urlsplit(route.request.url).path.removeprefix("/wheels/")
+        if path.endswith(".whl"):
+            downloaded.append(path)
+        route.fulfill(path=tmp_path / (path + "index.html" if path.endswith("/") else path))
+
+    page.route(static_server + "/wheels/**", serve_index)
+    page.route(
+        "https://pypi.org/simple/lite-*/",
+        lambda route: route.fulfill(body="", content_type="text/html", headers=CORS),
+    )
+    plugin = repo_zip({
+        "pyproject.toml": PYPROJECT.replace('["datasette"]', '["lite_one<2", "lite-two"]'),
+        "datasette_lite_test_stream.py": PLUGIN,
+    })
+    page.route(PROXY + "/**", lambda route: route.fulfill(body=plugin, headers=CORS))
+    boot(page, static_server + "/?memory=1&install=simonw/datasette-lite-test-stream")
+    assert sorted(downloaded) == ["lite_one-1.0-py3-none-any.whl", "lite_two-3.0-py3-none-any.whl"]
