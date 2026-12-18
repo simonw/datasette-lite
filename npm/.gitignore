@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.cache/
+*.tgz
+test/pages/generated/
+build/pyodide-upstream.json
+.datasette-lite-build-*/
