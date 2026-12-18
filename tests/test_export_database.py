@@ -61,6 +61,7 @@ def test_export_after_edit(page, static_server):
     assert status == 201
     download = download_database(page, frame)
     assert download.suggested_filename.startswith("demo-")
+    assert download.suggested_filename.endswith(".db")
     with closing(sqlite3.connect(download.path())) as db:
         assert db.execute("select name from dogs order by id").fetchall() == [
             ("Cleo",), ("Pancakes",), ("Rover",),

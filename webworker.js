@@ -1803,7 +1803,7 @@ def register_export_plugin():
             filename = "{}-{:%Y-%m-%d-%H-%M}.db".format(db.name, datetime.now(timezone.utc))
             disposition = "attachment; filename*=UTF-8''" + quote(filename, safe="")
             await asgi_send_file(
-                send, path, content_type="application/octet-stream", chunk_size=65536,
+                send, path, content_type="application/vnd.sqlite3", chunk_size=65536,
                 headers={"content-disposition": disposition},
             )
 
