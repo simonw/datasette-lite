@@ -1,0 +1,44 @@
+{
+  "name": "datasette-lite",
+  "version": "0.1.0-prototype.0",
+  "description": "Embed Datasette in a web page with the <datasette-lite> component, including Python, SQLite and Pyodide",
+  "license": "Apache-2.0",
+  "repository": "github:simonw/datasette-lite",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/datasette-lite.d.ts",
+      "default": "./dist/datasette-lite.js"
+    },
+    "./dist/*": "./dist/*",
+    "./package.json": "./package.json"
+  },
+  "unpkg": "dist/datasette-lite.js",
+  "bin": {
+    "datasette-lite": "bin/datasette-lite.js"
+  },
+  "files": [
+    "dist",
+    "bin",
+    "build/*.mjs",
+    "build/*.py",
+    "build/lightweight.html",
+    "build/default.lock.json",
+    "build/pyodide-upstream.json",
+    "src/demo.sql"
+  ],
+  "scripts": {
+    "build": "node build/build.mjs",
+    "prepack": "node build/prepack.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright": "1.55.0",
+    "pyodide": "314.0.8"
+  }
+}
