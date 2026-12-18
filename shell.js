@@ -52,6 +52,7 @@ let startup = {
   sqlite: urlParams.get("sqlite"),
   sqliteUrls: urlParams.getAll("url").map(fixUrl),
   memory: !!urlParams.get("memory"),
+  data: urlParams.get("data") === "1",
   export: urlParams.get("export") === "1",
   metadataUrl: fixUrl(urlParams.get("metadata")),
   configUrl: fixUrl(urlParams.get("config")),

@@ -117,6 +117,24 @@ def test_sql_runs_before_csv(page, static_server):
     assert marker == [{"rowid": 1, "value": "setup ran"}]
 
 
+def test_data_starts_with_one_empty_database_file(page, static_server):
+    boot(page, static_server + "/?data=1")
+    base = iframe_base(page)
+    (database,) = table_json(page, base + "/-/databases.json")["databases"]
+    assert database["name"] == "data"
+    assert database["path"] == "data.db"
+    assert database["is_memory"] is False
+    assert database["is_mutable"] is True
+    assert table_json(page, base + "/data.json")["tables"] == []
+
+
+def test_data_with_csv(page, static_server):
+    boot(page, static_server + "/?data=1&csv=" + F + "items.csv")
+    assert database_names(page) == ["data"]
+    tables = table_json(page, iframe_base(page) + "/data.json")["tables"]
+    assert [table["name"] for table in tables] == ["items"]
+
+
 def test_memory(page, static_server):
     boot(page, static_server + "/?memory=1")
     assert database_names(page) == ["_memory"]

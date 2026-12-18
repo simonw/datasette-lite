@@ -2335,7 +2335,9 @@ async function startDatasette(settings) {
       sources.push([sourceType, urls]);
     }
   });
-  if (sources.length || repos.length) {
+  // ?data=1 requests the same file used for imports, even without any sources.
+  const needsData = settings.data || sources.length || repos.length;
+  if (needsData && !toLoad.some(([name]) => name === "data.db")) {
     toLoad.push(["data.db", null]);
   }
   const shouldLoadDefaults = !toLoad.length && !settings.memory;
