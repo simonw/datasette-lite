@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Two Datasettes on one page, outside the package's directory</title>
+<script type="module" src="/vendor/datasette-lite/datasette-lite.js"></script>
+</head>
+<body>
+<datasette-lite id="one" src="/vendor/datasette-lite/demo.db" path="/demo/plants"></datasette-lite>
+
+<datasette-lite id="two" path="/data">
+  <script type="text/tab-separated-values" data-table="notes">
+id	body
+1	from TSV
+  </script>
+  <script type="text/csv" data-table="animals">
+name,legs
+cat,4
+bird,2
+  </script>
+  <script type="application/json" data-table="colours">
+    [{"name": "red", "hex": "#f00"}, {"name": "blue", "hex": "#00f"}]
+  </script>
+</datasette-lite>
+</body>
+</html>
