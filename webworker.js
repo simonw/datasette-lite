@@ -1106,6 +1106,46 @@ with step("Installing Datasette") as install_step:
 import re
 
 
+try:
+    from packaging.requirements import Requirement
+except ImportError:
+    try:
+        # micropip carries its own copy
+        from micropip._vendored.packaging.src.packaging.requirements import Requirement
+    except ImportError:
+        Requirement = None
+
+
+async def install_with_fallback(requirement, pre=False):
+    """A plugin, or one of its dependencies, may need a wheel from wheels/."""
+    tried = set()
+    while True:
+        try:
+            await micropip.install(requirement, pre=pre)
+            return
+        except ValueError as ex:
+            # micropip reports the unsatisfied requirement, even when it
+            # is a dependency several levels down.
+            match = re.match(r"Can't find a pure Python 3 wheel for '(.+)'\.", str(ex))
+            if not match or Requirement is None:
+                raise
+            missing = Requirement(match.group(1))
+            name = normalize_name(missing.name)
+            if name in tried or missing.url:
+                raise
+            tried.add(name)
+            # The parent already satisfied any marker, e.g. extra == "csv".
+            # Installing separately would lose the parent's extras.
+            missing.marker = None
+        # Ask micropip to resolve just the missing requirement against
+        # Lite's Simple API index. It still checks versions and wheel tags.
+        # PyPI is available for dependencies of the fallback wheel.
+        with step("Looking for a fallback wheel for " + name):
+            await micropip.install(
+                str(missing), pre=pre, index_urls=[settings["wheel_index"], "PYPI"]
+            )
+
+
 async def install_resolving_conflicts(requirement, attempts=5, pre=False):
     """micropip can't upgrade an already installed package, so a plugin that
     needs e.g. click>=8.3.1 fails if Datasette already pulled in Pyodide's
@@ -1113,15 +1153,15 @@ async def install_resolving_conflicts(requirement, attempts=5, pre=False):
     safe to uninstall the conflicting package and install what was asked for."""
     for _ in range(attempts):
         try:
-            await micropip.install(requirement, pre=pre)
+            await install_with_fallback(requirement, pre=pre)
             return
         except ValueError as ex:
             match = re.search(r"Requested '(.+?)', but (\S+)==\S+ is already installed", str(ex))
             if not match:
                 raise
             micropip.uninstall(match.group(2))
-            await micropip.install(match.group(1))
-    await micropip.install(requirement, pre=pre)
+            await install_with_fallback(match.group(1))
+    await install_with_fallback(requirement, pre=pre)
 
 
 def normalize_name(name):
@@ -1151,13 +1191,11 @@ async def install_plugin(install, in_place=False):
     in_place is for a Datasette that is already running - see
     change_plugins(). A package that has been imported cannot be swapped for
     another version, so a conflict is then left as the error it is."""
+    install_requirements = install_with_fallback if in_place else install_resolving_conflicts
     if not install["source_url"]:
         name = requirement_name(install["requirement"])
         with step("Installing " + install["requirement"]) as plugin_step:
-            if in_place:
-                await micropip.install(install["requirement"], pre=settings["pre"])
-            else:
-                await install_resolving_conflicts(install["requirement"], pre=settings["pre"])
+            await install_requirements(install["requirement"], pre=settings["pre"])
             # Named once it is known which version that is. The URL of a
             # wheel already says, and is left as it is.
             if name and ".whl" not in install["requirement"]:
@@ -1209,10 +1247,7 @@ async def install_plugin(install, in_place=False):
             " (commit {})".format(plugin_commit[:7]) if plugin_commit else ""
         ))
         if plugin_dependencies:
-            if in_place:
-                await micropip.install(plugin_dependencies, pre=settings["pre"])
-            else:
-                await install_resolving_conflicts(plugin_dependencies, pre=settings["pre"])
+            await install_requirements(plugin_dependencies, pre=settings["pre"])
     return normalize_name(plugin_name)
 
 
@@ -1233,14 +1268,8 @@ async def install_missing_requirements():
     what is installed against each package's own metadata and install
     anything that is missing."""
     from importlib.metadata import distributions
-    try:
-        from packaging.requirements import Requirement
-    except ImportError:
-        try:
-            # micropip carries its own copy
-            from micropip._vendored.packaging.src.packaging.requirements import Requirement
-        except ImportError:
-            return
+    if Requirement is None:
+        return
 
     normalize = normalize_name
 
@@ -1254,14 +1283,17 @@ async def install_missing_requirements():
                 # Skips optional extras, and requirements for other platforms
                 if requirement.marker and not requirement.marker.evaluate({"extra": ""}):
                     continue
+                # Never replace a direct URL with a package from an index.
+                if requirement.url:
+                    continue
                 if normalize(requirement.name) not in installed:
-                    missing.add(requirement.name)
+                    missing.add(requirement.name + str(requirement.specifier))
         if not missing:
             return
         with step("Installing missing dependencies: " + ", ".join(sorted(missing))):
-            for name in sorted(missing):
+            for spec in sorted(missing):
                 try:
-                    await micropip.install(name)
+                    await install_with_fallback(spec)
                 except Exception:
                     # Not installable here - leave it to fail where it is used,
                     # as it would have without this check
@@ -1907,10 +1939,8 @@ def is_installed(name):
 
 def packages_needed_by(roots):
     "The normalized names of these packages and of everything they require"
-    try:
-        from packaging.requirements import Requirement
-    except ImportError:
-        from micropip._vendored.packaging.src.packaging.requirements import Requirement
+    if Requirement is None:
+        raise NeedsRestart()
     installed = {
         normalize_name(dist.metadata["Name"]): dist
         for dist in importlib.metadata.distributions()
@@ -2359,6 +2389,7 @@ async function startDatasette(settings) {
     pre,
     sqlite_version: sqliteWheelUrl ? settings.sqlite : null,
     sqlite_wheel_url: sqliteWheelUrl,
+    wheel_index: new URL("wheels", self.location.href).href,
     installs,
     metadata_url: settings.metadataUrl || null,
     config_url: settings.configUrl || null,
