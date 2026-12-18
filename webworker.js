@@ -1741,6 +1741,85 @@ def register_datasette_lite_plugin():
     return True
 
 
+def register_export_plugin():
+    """?export=1 adds an action for downloading a snapshot of a database.
+    The datasette-export-database plugin uses a subprocess, which Pyodide
+    cannot start. SQLite's backup API works in the worker itself."""
+    from contextlib import closing
+    from datetime import datetime, timezone
+    import tempfile
+    import types
+    from urllib.parse import quote
+    from datasette import hookimpl, NotFound
+    from datasette.plugins import pm
+    from datasette.utils import tilde_decode
+    from datasette.utils.asgi import asgi_send_file
+    from jinja2.filters import do_filesizeformat
+
+    async def can_export(datasette, db, actor):
+        if not db.path or db.name == "_internal" or not datasette.setting("allow_download"):
+            return False
+        if hasattr(datasette, "allowed"):
+            from datasette.resources import DatabaseResource
+            return await datasette.allowed(
+                actor=actor, action="view-database-download", resource=DatabaseResource(db.name)
+            )
+        # Datasette 0.x
+        visible, _ = await datasette.check_visibility(actor, permissions=[
+            ("view-database-download", db.name), ("view-database", db.name), "view-instance",
+        ])
+        return visible
+
+    @hookimpl
+    async def database_actions(datasette, database, actor):
+        db = datasette.get_database(database)
+        if await can_export(datasette, db, actor):
+            return [{
+                "href": datasette.urls.database(database) + "/-/lite-export-database",
+                "label": "Export this database",
+                "description": "Download a SQLite snapshot including your changes ({})".format(
+                    do_filesizeformat(db.size)
+                ),
+            }]
+
+    async def export_database(datasette, request, send):
+        try:
+            db = datasette.get_database(route=tilde_decode(request.url_vars["database"]))
+        except KeyError:
+            raise NotFound("Database not found")
+        if not await can_export(datasette, db, request.actor):
+            raise NotFound("Database cannot be exported")
+
+        # Take a consistent copy, including changes still in the WAL. Keep it
+        # separate from the live database while the browser downloads it.
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "snapshot.db")
+
+            def snapshot(conn):
+                with closing(sqlite3.connect(path)) as target:
+                    conn.backup(target)
+
+            await db.execute_fn(snapshot)
+            filename = "{}-{:%Y-%m-%d-%H-%M}.db".format(db.name, datetime.now(timezone.utc))
+            disposition = "attachment; filename*=UTF-8''" + quote(filename, safe="")
+            await asgi_send_file(
+                send, path, content_type="application/vnd.sqlite3", chunk_size=65536,
+                headers={"content-disposition": disposition},
+            )
+
+    @hookimpl
+    def register_routes():
+        return [(r"^/(?P<database>[^/]+)/-/lite-export-database$", export_database)]
+
+    plugin = types.ModuleType("datasette_lite_export")
+    plugin.database_actions = database_actions
+    plugin.register_routes = register_routes
+    pm.register(plugin, name="datasette_lite_export")
+
+
+if settings["export"]:
+    register_export_plugin()
+
 datasette_kwargs = {}
 if register_datasette_lite_plugin():
     # Manage plugins creates a new Datasette on each in-place change. Give
@@ -2288,6 +2367,7 @@ async function startDatasette(settings) {
     fks: settings.fks || [],
     labels: settings.labels || [],
     memory: !!settings.memory,
+    export: !!settings.export,
     root: !!settings.root,
     base_url: settings.baseUrl,
   }));
