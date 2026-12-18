@@ -47,7 +47,7 @@ def generated_fixtures():
     return generated
 
 
-def build_wheel(directory, name, module_path, version="0.1"):
+def build_wheel(directory, name, module_path, version="0.1", requires=()):
     """Package a single-module Datasette plugin as a wheel, so that it can be
     installed with ?install=<url> like a plugin from PyPI. Returns the wheel's
     file name. A wheel is a zip file - no build tool needed."""
@@ -57,7 +57,8 @@ def build_wheel(directory, name, module_path, version="0.1"):
     info = "{}-{}.dist-info".format(dist, version)
     files = {
         module_path.name: module_path.read_text(),
-        info + "/METADATA": "Metadata-Version: 2.1\nName: {}\nVersion: {}\n".format(name, version),
+        info + "/METADATA": "Metadata-Version: 2.1\nName: {}\nVersion: {}\n".format(name, version)
+        + "".join("Requires-Dist: {}\n".format(req) for req in requires),
         info + "/WHEEL": (
             "Wheel-Version: 1.0\nGenerator: datasette-lite-tests\n"
             "Root-Is-Purelib: true\nTag: py3-none-any\n"
