@@ -3,7 +3,11 @@
   "version": "0.1.0-prototype.0",
   "description": "Embed Datasette in a web page with the <datasette-lite> component, including Python, SQLite and Pyodide",
   "license": "Apache-2.0",
-  "repository": "github:simonw/datasette-lite",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/simonw/datasette-lite.git",
+    "directory": "npm"
+  },
   "private": true,
   "type": "module",
   "exports": {

@@ -12,7 +12,7 @@ More about this project:
 
 ## Embed Datasette Lite in another page
 
-The [web component preview](npm/README.md) packages `<datasette-lite>` with Pyodide, Datasette and SQLite. You can build a self-contained static site, import the component into an npm project, or query it from JavaScript. The package is currently unpublished.
+The [web component preview](npm/README.md) packages `<datasette-lite>` with Pyodide, Datasette and SQLite. You can build a self-contained static site, import the component into an npm project, or query it from JavaScript.
 
 ## How this works
 

@@ -2,7 +2,7 @@
 
 Embed [Datasette](https://datasette.io/) in a page, query it from JavaScript or build a static site with your own plugins. The package includes Pyodide, Python, SQLite, Datasette and their dependencies. The browser runs Python in a Web Worker. A service worker routes the UI's links, forms, plugin assets and API requests to that instance of Datasette.
 
-**This is an unpublished preview.** Try the local build today. The [UNPKG example](#two-line-embed-from-unpkg) requires a published release.
+Try the [local build](#try-it-locally) from a checkout or use an exact published version in the [UNPKG example](#two-line-embed-from-unpkg).
 
 ## Try it locally
 
@@ -47,7 +47,7 @@ In a browser entry point, `import "datasette-lite"` registers the element. Set `
 
 ### Two-line embed from UNPKG
 
-After publication replace `VERSION` with an exact published npm version in both examples. The lightweight build emits a page using the package's version.
+Replace `VERSION` with an exact published npm version in both examples. The lightweight build emits a page using the package's version.
 
 ```html
 <script type="module" src="https://unpkg.com/datasette-lite@VERSION/dist/datasette-lite.js" referrerpolicy="no-referrer"></script>
@@ -259,6 +259,14 @@ node bin/datasette-lite.js info
 The build cache defaults to `.cache/pyodide-VERSION/`. Set `DATASETTE_LITE_CACHE` to change its parent. Keep any local wheels alongside the lock in your build system and restore them to this cache for replay. Missing public wheels require network access.
 
 Review each plugin, including code it loads in the browser. A plugin may depend on an external script, map service, font or API even if its wheel bundles successfully. Test the actual features you need without network access before advertising an offline distribution.
+
+## Publishing a release
+
+Publish a [GitHub Release](https://github.com/simonw/datasette-lite/releases/new) from a commit containing [publish.yml](https://github.com/simonw/datasette-lite/blob/main/.github/workflows/publish.yml). Use a tag like `v1.2.3` or `1.2.3-beta.1`. The workflow uses the tag without the optional `v` as the package version before building the versioned CDN URLs. The source package keeps `"private": true` to guard against accidental publication. Only the release build removes that flag.
+
+The workflow tests the fixed distribution and passes a tarball to a separate publishing job. A GitHub prerelease or a version with a prerelease suffix goes to the npm `next` tag. Other releases go to `latest`. Pushing a tag alone, opening a pull request and merging to main do not publish anything. After the first release, test the two-line example with that version on UNPKG.
+
+Configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) for the GitHub repository `simonw/datasette-lite`, workflow filename `publish.yml`, no environment and direct `npm publish` permission. The publishing job uses GitHub OIDC and generates provenance. It needs no npm token secret. A new trust configuration must be used successfully within [48 hours](https://github.blog/changelog/2026-10-02-unvalidated-npm-trusted-publishing-configurations-now-expire/) or it will need to be recreated.
 
 ## Tests
 
