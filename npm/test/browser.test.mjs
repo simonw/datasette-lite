@@ -242,7 +242,7 @@ test("two elements on a page outside the package directory", async (t) => {
   await page.context().close();
 });
 
-test("the demo previews hide and css and generates reusable HTML", async () => {
+test("the demo previews hide and css and copies reusable HTML", async () => {
   const page = await openPage(`${site.origin}/vendor/datasette-lite/index.html`);
   const frame = page.frameLocator("#ds iframe");
   const header = frame.locator(".not-footer > header");
@@ -259,21 +259,43 @@ test("the demo previews hide and css and generates reusable HTML", async () => {
   const custom = 'h1 { color: navy; font-family: "Georgia"; }';
   await css.fill(custom);
   await page.getByText("Show embed HTML").click();
-  const attributes = await page.locator("#embed").evaluate(pre => {
+  const embed = page.locator("#embed");
+  const attributes = await embed.evaluate(pre => {
     const doc = new DOMParser().parseFromString(pre.textContent, "text/html");
     const el = doc.querySelector("datasette-lite");
     return [el.getAttribute("hide"), el.getAttribute("css")];
   });
   assert.deepEqual(attributes, ["header footer", custom]);
+
+  // Exercise both outcomes without touching the system clipboard.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { async writeText(text) { this.copied = text; } },
+    });
+  });
+  const copy = page.getByRole("button", { name: "Copy to clipboard" });
+  const status = page.locator("#copy-status");
+  await copy.click();
+  assert.equal(await status.textContent(), "Copied!");
+  assert.equal(await page.evaluate(() => navigator.clipboard.copied), await embed.textContent());
+
   await frame.locator('a[href$="/demo/gardens/1"]').first().click();
   await page.waitForFunction(() => document.querySelector("#ds").path === "/demo/gardens/1");
   assert.equal(await headingColor(frame), "rgb(0, 0, 128)");
   await page.getByRole("button", { name: "Reset", exact: true }).click();
+  assert.equal(await status.textContent(), "");
   await header.waitFor();
   await footer.waitFor();
   assert.equal(await css.inputValue(), "");
   assert.notEqual(await headingColor(frame), "rgb(0, 0, 128)");
   assert.equal(await page.locator("#path").textContent(), "/demo/gardens/1");
+
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async () => { throw new Error("Clipboard denied"); };
+  });
+  await copy.click();
+  assert.match(await status.textContent(), /manually/);
+  assert.equal(await page.evaluate(() => getSelection().toString()), await embed.textContent());
   await page.context().close();
 });
 

@@ -94,6 +94,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 #appearance button { margin: 0; padding: 0.15rem 0.5rem; }
 #css { min-height: 4.75rem; margin-top: 0.35rem; line-height: 1.4; }
 details { margin-top: 0.6rem; color: var(--blue); }
+details .between { margin-top: 0.6rem; }
 details pre { color: var(--ink); }
 pre {
   max-height: 14rem;
@@ -137,6 +138,10 @@ pre {
       <textarea id="css" rows="3" spellcheck="false" placeholder="h1 { color: teal; }"></textarea>
       <details>
         <summary>Show embed HTML</summary>
+        <div class="between">
+          <button id="copy-embed" type="button">Copy to clipboard</button>
+          <span id="copy-status" role="status"></span>
+        </div>
         <pre id="embed"></pre>
       </details>
     </section>
@@ -201,7 +206,21 @@ function updateAppearance() {
   script.type = "module";
   script.src = new URL("./datasette-lite.js", document.baseURI).href;
   $("embed").textContent = script.outerHTML + "\n" + example.outerHTML;
+  $("copy-status").textContent = "";
 }
+$("copy-embed").addEventListener("click", async () => {
+  const embed = $("embed");
+  const html = embed.textContent;
+  const status = $("copy-status");
+  status.textContent = "";
+  try {
+    await navigator.clipboard.writeText(html);
+    if (embed.textContent === html) status.textContent = "Copied!";
+  } catch {
+    window.getSelection().selectAllChildren(embed);
+    status.textContent = "Copy the selected HTML manually.";
+  }
+});
 $("appearance").addEventListener("input", updateAppearance);
 $("example-style").addEventListener("click", () => {
   $("css").value = `body { background: #edf8ee; }
