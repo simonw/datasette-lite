@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<!-- datasette-lite build --lightweight -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Datasette Lite</title>
+<style>
+  body { margin: 0; font: 1rem/1.5 system-ui, sans-serif; color: #142238 }
+  datasette-lite { display: block; height: 100dvh; border: 0 }
+  datasette-lite:not(:defined), datasette-lite:defined + p { display: none }
+  p { padding: 1rem }
+</style>
+<script type="module" src="__MODULE_URL__"></script>
+</head>
+<body>
+<!-- Replace this element with <datasette-lite csv="animals.csv"></datasette-lite> to load a file next to this page. -->
+<datasette-lite path="/data/animals">
+  <script type="text/csv" data-table="animals">
+name,legs
+cat,4
+bird,2
+spider,8
+  </script>
+</datasette-lite>
+<p>Loading Datasette Lite from UNPKG. If this message remains, check that the package version in this page is published and your browser can reach UNPKG.</p>
+</body>
+</html>

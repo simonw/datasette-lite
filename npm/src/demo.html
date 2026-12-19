@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Datasette Lite · Offline demo</title>
+<style>
+:root {
+  --ink: #111A35;
+  --quiet: #5c6b7a;
+  --line: #d8e6f5;
+  --blue: #276890;
+  --paper: #F8FAFB;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  line-height: 1.5;
+  color: var(--ink);
+  background: #fff;
+}
+main {
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem 1rem;
+}
+h1 { margin: 0 0 0.25rem 0; font-size: 1.75rem; line-height: 1.2; }
+h2 { margin: 0 0 0.5rem 0; font-size: 1.05rem; }
+p { margin: 0 0 0.75rem 0; }
+.lede { max-width: 46rem; color: var(--quiet); }
+code, pre, textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85rem; }
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.5rem;
+  margin: 1rem 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+}
+.facts b { font-variant-numeric: tabular-nums; }
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22rem;
+  grid-template-areas: "demo appearance" "demo tools";
+  gap: 1rem 1.25rem;
+  align-items: start;
+}
+datasette-lite { grid-area: demo; height: 100%; min-height: 40rem; border-radius: 6px; }
+#appearance { grid-area: appearance; }
+.tools { grid-area: tools; }
+@media (max-width: 60rem) {
+  .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "appearance" "demo" "tools"; }
+  datasette-lite { height: 40rem; }
+}
+.panel {
+  padding: 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+}
+.panel + .panel { margin-top: 1rem; }
+.panel p { font-size: 0.875rem; color: var(--quiet); }
+textarea {
+  display: block;
+  min-height: 7.5rem;
+  width: 100%;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  resize: vertical;
+}
+button {
+  margin: 0.5rem 0.4rem 0 0;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #fff;
+  color: #24465d;
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+button:hover, button:focus-visible { border-color: #1a56db; background: #e8effd; }
+button:disabled { opacity: 0.5; cursor: default; }
+#appearance { font-size: 0.9rem; }
+#appearance h2 { margin: 0; }
+.between, .checks { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem 1rem; }
+.between { justify-content: space-between; }
+.checks { margin: 0.5rem 0 0.7rem; }
+.checks label, summary { cursor: pointer; }
+.checks input { margin: 0 0.3rem 0 0; vertical-align: middle; accent-color: var(--blue); }
+#appearance button { margin: 0; padding: 0.15rem 0.5rem; }
+#appearance textarea { min-height: 0; margin-top: 0.35rem; line-height: 1.4; }
+#plugins { margin-top: 0.9rem; padding-top: 0.7rem; border-top: 1px solid var(--line); }
+#plugins .between:last-child { margin-top: 0.5rem; }
+#plugins small { color: var(--quiet); }
+details { margin-top: 0.6rem; color: var(--blue); }
+details .between { margin-top: 0.6rem; }
+details pre { color: var(--ink); }
+pre {
+  max-height: 14rem;
+  margin: 0.6rem 0 0 0;
+  padding: 0.5rem;
+  overflow: auto;
+  border-radius: 4px;
+  background: #fff;
+  border: 1px solid var(--line);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#path { overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Datasette Lite in a web component</h1>
+  <p class="lede">Explore the garden database below or query it from this page. The <code>&lt;datasette-lite&gt;</code> element runs Python, SQLite and Datasette in your browser.</p>
+  <ul class="facts">
+    <li>Datasette <b id="fact-datasette">…</b></li>
+    <li>Python <b id="fact-python">…</b></li>
+    <li>Started in <b id="fact-time">…</b></li>
+    <li>Requests to other hosts: <b id="fact-external">0</b></li>
+  </ul>
+
+  <div class="layout">
+    <section class="panel" id="appearance">
+      <div class="between">
+        <h2>Appearance</h2>
+        <button id="reset-style" disabled>Reset</button>
+      </div>
+      <div class="checks">
+        <label><input type="checkbox" id="hide-header">Hide header</label>
+        <label><input type="checkbox" id="hide-footer">Hide footer</label>
+      </div>
+      <div class="between">
+        <label for="css">Custom CSS</label>
+        <button id="example-style">Try example</button>
+      </div>
+      <textarea id="css" rows="3" spellcheck="false" placeholder="h1 { color: teal; }"></textarea>
+      <div id="plugins" hidden>
+        <div class="between">
+          <h2><label for="install">Plugins</label></h2>
+          <button id="example-plugins">Try both</button>
+        </div>
+        <textarea id="install" rows="2" spellcheck="false" autocapitalize="off" placeholder="datasette-charts datasette-maplibre"></textarea>
+        <small id="online-warning" hidden>Playground plugins can run third-party code and access your data. Only load plugins you trust.</small>
+        <div class="between">
+          <button id="apply-plugins" disabled>Restart demo</button>
+          <small>Starts with sample data</small>
+        </div>
+      </div>
+      <details>
+        <summary>Show embed HTML</summary>
+        <div class="between">
+          <button id="copy-embed" type="button">Copy to clipboard</button>
+          <span id="copy-status" role="status"></span>
+        </div>
+        <pre id="embed"></pre>
+      </details>
+    </section>
+    <datasette-lite id="ds" src="demo.db" path="/demo/plants" drop>
+      <script type="text/csv" data-table="harvests">
+plant,picked,grams
+Artichoke,2024-06-02,410
+Meyer lemon,2024-06-02,655
+Runner bean,2024-08-19,320
+Rhubarb,2024-05-11,900
+      </script>
+    </datasette-lite>
+
+    <div class="tools">
+      <div class="panel">
+        <h2>Query it from the page</h2>
+        <p><code>await element.query(sql)</code> goes straight to Datasette's JSON API inside the worker.</p>
+        <textarea id="sql" aria-label="SQL query for the demo database" spellcheck="false">select gardens.name, count(*) as plants,
+  max(height_cm) as tallest
+from plants join gardens on gardens.id = garden_id
+group by gardens.id</textarea>
+        <button id="run" disabled>Run query</button>
+        <pre id="result" hidden></pre>
+      </div>
+      <div class="panel">
+        <h2>Current page</h2>
+        <p>The component reports this path in a <code>datasette-navigate</code> event.</p>
+        <code id="path">…</code>
+      </div>
+      <div class="panel">
+        <h2>Bring your own data</h2>
+        <p>Drop SQLite, CSV, TSV or JSON files onto Datasette, or choose a file. Imports stay in this tab.</p>
+        <input type="file" id="file" aria-label="Open a data file" accept=".db,.sqlite,.sqlite3,.csv,.tsv,.json,.ndjson,.jsonl" disabled>
+        <br>
+        <button id="download" disabled>Download demo.db</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script type="module">
+import "./datasette-lite.js";
+import { resolveInstall } from "./element.js";
+
+let started = performance.now();
+let changed = false;
+const element = document.getElementById("ds");
+const $ = (id) => document.getElementById(id);
+const dataControls = ["run", "file", "download"];
+
+function requestedPlugins() {
+  return resolveInstall($("install").value);
+}
+
+function configurePlugins(target) {
+  const install = requestedPlugins();
+  if (install) target.setAttribute("install", install);
+  else target.removeAttribute("install");
+  // The gardens table has coordinates for MapLibre.
+  target.setAttribute("path", /datasette[-_]maplibre/i.test(install) ? "/demo/gardens" : "/demo/plants");
+}
+
+function updateAppearance() {
+  const hide = ["header", "footer"].filter(name => $("hide-" + name).checked).join(" ");
+  const css = $("css").value;
+  for (const [name, value] of Object.entries({ hide, css })) {
+    if (value) element.setAttribute(name, value);
+    else element.removeAttribute(name);
+  }
+  $("reset-style").disabled = !hide && !css;
+
+  // Serialize the attributes as HTML, including any quotes in the CSS.
+  const example = element.cloneNode(false);
+  example.removeAttribute("id");
+  example.setAttribute("src", new URL("./demo.db", document.baseURI).href);
+  configurePlugins(example);
+  $("apply-plugins").disabled = requestedPlugins() === (element.getAttribute("install") || "");
+  const script = document.createElement("script");
+  script.type = "module";
+  script.src = new URL("./datasette-lite.js", document.baseURI).href;
+  $("embed").textContent = script.outerHTML + "\n" + example.outerHTML;
+  $("copy-status").textContent = "";
+}
+$("copy-embed").addEventListener("click", async () => {
+  const embed = $("embed");
+  const html = embed.textContent;
+  const status = $("copy-status");
+  status.textContent = "";
+  try {
+    await navigator.clipboard.writeText(html);
+    if (embed.textContent === html) status.textContent = "Copied!";
+  } catch {
+    window.getSelection().selectAllChildren(embed);
+    status.textContent = "Copy the selected HTML manually.";
+  }
+});
+$("appearance").addEventListener("input", updateAppearance);
+$("example-style").addEventListener("click", () => {
+  $("css").value = `body { background: #edf8ee; }
+h1 { color: #16643b; }
+td { font-family: monospace; }`;
+  updateAppearance();
+});
+$("reset-style").addEventListener("click", () => {
+  $("hide-header").checked = $("hide-footer").checked = false;
+  $("css").value = "";
+  updateAppearance();
+});
+updateAppearance();
+
+// Plugin changes require a new interpreter. Never discard imported data
+// just because someone typed a requirement or copied a snippet.
+function restartDemo() {
+  if (changed && !confirm("Restart with sample data? Files and changes in this tab will be lost.")) return;
+  element.remove();
+  element.terminate();
+  configurePlugins(element);
+  for (const id of dataControls) $(id).disabled = true;
+  $("result").hidden = true;
+  $("file").value = "";
+  $("fact-time").textContent = $("path").textContent = "…";
+  changed = false;
+  started = performance.now();
+  $("appearance").after(element);
+  updateAppearance();
+}
+$("example-plugins").addEventListener("click", () => {
+  $("install").value = "datasette-charts datasette-maplibre";
+  updateAppearance();
+  restartDemo();
+});
+$("apply-plugins").addEventListener("click", restartDemo);
+element.addEventListener("datasette-sources-changed", () => { changed = true; });
+element.addEventListener("datasette-database-changed", () => { changed = true; });
+
+// Count resources loaded from other hosts by the demo page.
+let external = 0;
+new PerformanceObserver((list) => {
+  for (const entry of list.getEntries()) {
+    if (new URL(entry.name, location.href).origin != location.origin) {
+      $("fact-external").textContent = ++external;
+    }
+  }
+}).observe({ type: "resource", buffered: true });
+
+element.addEventListener("datasette-ready", (event) => {
+  const { playground, optionalPlugins } = event.detail;
+  $("plugins").hidden = !playground && !Object.keys(optionalPlugins || {}).length;
+  $("online-warning").hidden = !playground;
+  $("example-plugins").hidden = !playground && !(optionalPlugins?.["datasette-charts"] && optionalPlugins?.["datasette-maplibre"]);
+  if (playground) document.title = "Datasette Lite · Playground";
+  $("fact-datasette").textContent = event.detail.datasette;
+  $("fact-python").textContent = event.detail.python;
+  $("fact-time").textContent = ((performance.now() - started) / 1000).toFixed(1) + "s";
+  for (const id of dataControls) $(id).disabled = false;
+});
+element.addEventListener("datasette-navigate", (event) => {
+  $("path").textContent = event.detail.path;
+});
+
+$("run").addEventListener("click", async () => {
+  const result = $("result");
+  result.hidden = false;
+  try {
+    result.textContent = JSON.stringify(await element.query($("sql").value, { database: "demo" }), null, 2);
+  } catch (error) {
+    result.textContent = "Error: " + error.message;
+  }
+});
+$("file").addEventListener("change", async (event) => {
+  for (const file of event.target.files) {
+    await element.addFile(file).catch((error) => alert(error.message));
+  }
+});
+$("download").addEventListener("click", async () => {
+  const bytes = await element.readDatabase("demo");
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.sqlite3" }));
+  link.download = "demo.db";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+});
+</script>
+</body>
+</html>

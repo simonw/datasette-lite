@@ -29,3 +29,20 @@ jobs:
     - name: Run test
       run: |
         pytest
+
+  package:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: npm
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/setup-node@v6
+      with:
+        node-version: 24
+        cache: npm
+        cache-dependency-path: npm/package-lock.json
+    - run: npm ci
+    - run: npx playwright install --with-deps chromium
+    - run: npm run build
+    - run: npm test

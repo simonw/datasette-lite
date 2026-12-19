@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Datasette</title>
+<style>
+html, body { margin: 0; height: 100%; }
+datasette-lite { height: 100%; border: 0; }
+</style>
+</head>
+<body>
+<!--
+  Embedded by a <datasette-lite> element on another site when this package is
+  loaded from a CDN. This page is on the CDN's origin, so it can register the
+  service worker next to it; the embedding page sends it options and data, and
+  calls it, over a MessagePort.
+-->
+<script type="module">
+import "./datasette-lite.js";
+
+let element = null;
+const inFlight = new Map();
+
+const methods = {
+  async appearance(name, value) {
+    if (name !== "hide" && name !== "css") throw new Error("Unknown appearance option");
+    element.setAttribute(name, value ?? "");
+    return [null];
+  },
+  query: async (sql, options) => [await element.datasette.query(sql, options)],
+  async fetch(path, init, signal) {
+    const response = await element.datasette.fetch(path, { ...init, signal });
+    const body = await response.arrayBuffer();
+    return [{ status: response.status, headers: [...response.headers.entries()], body }, [body]];
+  },
+  add: async (item) => [await element.datasette.add(item)],
+  addFile: async (file, options) => [await element.datasette.addFile(new File([file.data], file.name), options)],
+  async readDatabase(name) {
+    const bytes = await element.datasette.readDatabase(name);
+    return [bytes.buffer, [bytes.buffer]];
+  },
+  navigate: async (path, options) => [await element.navigate(path, options)],
+};
+
+window.addEventListener("message", (event) => {
+  const data = event.data || {};
+  if (element || parent === window || event.source !== parent || data.type != "datasette-lite-frame-start") return;
+  const port = event.ports[0];
+  if (!port || !data.options) return;
+  // Only this frame chooses the package directory and service worker.
+  const { path, drop, memory, databases, csv, tsv, json, hide, css, install } = data.options;
+  element = document.createElement("datasette-lite");
+  element.options = { path, drop, memory, databases, csv, tsv, json, hide, css, install };
+  for (const name of ["log", "navigate", "ready", "error", "sources-changed", "database-changed"]) {
+    element.addEventListener("datasette-" + name, (e) => {
+      port.postMessage({ event: name, detail: name == "error" ? e.detail.message : e.detail });
+    });
+  }
+  port.onmessage = async (message) => {
+    const { id, method, args, cancel } = message.data;
+    if (cancel) {
+      inFlight.get(cancel)?.abort();
+      return;
+    }
+    try {
+      if (!Object.hasOwn(methods, method)) throw new Error("Unknown method");
+      if (method === "fetch") {
+        const controller = new AbortController();
+        inFlight.set(id, controller);
+        args.push(controller.signal);
+      }
+      const [result, transfer] = await methods[method](...args);
+      port.postMessage({ id, result }, transfer || []);
+    } catch (error) {
+      port.postMessage({ id, error: (error && error.message) || String(error) });
+    } finally {
+      inFlight.delete(id);
+    }
+  };
+  document.body.append(element);
+});
+
+if (parent !== window) {
+  parent.postMessage({ type: "datasette-lite-frame-hello" }, "*");
+}
+</script>
+</body>
+</html>

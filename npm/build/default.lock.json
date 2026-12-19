@@ -1,0 +1,207 @@
+{
+  "format": 1,
+  "pyodide": "314.0.8",
+  "python": "3.14.2",
+  "sqlite": "3.39.0",
+  "runtime": {
+    "pyodide.mjs": "1bb8cc14f9405aaa7cd4e00c12edd0a8539de9cc026618d6ee5a9663f367dc70",
+    "pyodide.asm.mjs": "22514b8be6980e28a02c8b1d6387ce8dfe666fc4edf8d547cff5dce29ff4d972",
+    "pyodide.asm.wasm": "e14d49ceca9b4a0e274ea918f3a898de2d3880b6e5573a6cfe1a2267ecc70329",
+    "python_stdlib.zip": "2bd3394a145bfbbe5bbc9d9d6ab9136abbb986c6fef6c142b3a2962227aa5c28"
+  },
+  "plugins": [],
+  "optionalPlugins": {
+    "datasette-charts": [
+      {
+        "version": "0.5a0",
+        "file": "datasette_charts-0.5a0-py3-none-any.whl",
+        "sha256": "1ad5518eab3c4b2b9f4634b8c078786ea99623db1e7858c135d9cec6f3d22a68",
+        "url": "https://files.pythonhosted.org/packages/c9/75/22cacd6f815a54a3894d5a7adb806c1bbbefab6d633491507e299c6a899e/datasette_charts-0.5a0-py3-none-any.whl"
+      },
+      {
+        "version": "0.3a0",
+        "file": "datasette_charts-0.3a0-py3-none-any.whl",
+        "sha256": "f75c44e66c7df00aedd06de016d4f57ffc17b4c02fb3110f4016aef934bcb299",
+        "url": "https://files.pythonhosted.org/packages/3f/5e/f9a2d26c98a95c08667ea6fa6e5728347af452922117e1980f9b8cd9dd72/datasette_charts-0.3a0-py3-none-any.whl"
+      }
+    ],
+    "datasette-maplibre": [
+      {
+        "version": "0.1a0",
+        "file": "datasette_maplibre-0.1a0-py3-none-any.whl",
+        "sha256": "4d34030aeafaed41d38073361e1d9f939911307d073bbe7cc98627b11202cfe3",
+        "url": "https://files.pythonhosted.org/packages/b4/9d/43498f16f86c128a27af275233f2ae1aea6f7c9f37f980d5d02bd10e3131/datasette_maplibre-0.1a0-py3-none-any.whl"
+      }
+    ]
+  },
+  "packages": {
+    "aiofiles": {
+      "version": "25.1.0",
+      "file": "aiofiles-25.1.0-py3-none-any.whl",
+      "sha256": "abe311e527c862958650f9438e859c1fa7568a141b22abcd015e120e86a85695",
+      "url": "https://files.pythonhosted.org/packages/bc/8a/340a1555ae33d7354dbca4faa54948d76d89a27ceef032c8c3bc661d003e/aiofiles-25.1.0-py3-none-any.whl"
+    },
+    "annotated-types": {
+      "version": "0.7.0",
+      "file": "annotated_types-0.7.0-py3-none-any.whl",
+      "sha256": "6541523b4b16c1953d2fc9b82fb86c540eea9f78fca329ab371ed13a8b0faa51",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/annotated_types-0.7.0-py3-none-any.whl"
+    },
+    "asyncinject": {
+      "version": "0.7",
+      "file": "asyncinject-0.7-py3-none-any.whl",
+      "sha256": "201a4ad53188ced6b2dd35d2c5a9099658b223e7577ba04c1accd90208b961ce",
+      "url": "https://files.pythonhosted.org/packages/5c/a8/afb954cb15db033678cd2daf4c3cc86aef69cb7710244a59e2247c6316da/asyncinject-0.7-py3-none-any.whl"
+    },
+    "click": {
+      "version": "8.3.1",
+      "file": "click-8.3.1-py3-none-any.whl",
+      "sha256": "d3118144289833a6a3868e953a63a57f6166b33497e1cbe6231423de27465f78",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/click-8.3.1-py3-none-any.whl"
+    },
+    "click-default-group": {
+      "version": "1.2.4",
+      "file": "click_default_group-1.2.4-py2.py3-none-any.whl",
+      "sha256": "9b60486923720e7fc61731bdb32b617039aba820e22e1c88766b1125592eaa5f",
+      "url": "https://files.pythonhosted.org/packages/2c/1a/aff8bb287a4b1400f69e09a53bd65de96aa5cee5691925b38731c67fc695/click_default_group-1.2.4-py2.py3-none-any.whl"
+    },
+    "datasette": {
+      "version": "1.0a48",
+      "file": "datasette-1.0a48-py3-none-any.whl",
+      "sha256": "e1d7f8bda9eecedc2b2b1a78e9c9443ce43af60338fd6ee31698a6e9306ef724",
+      "url": "https://files.pythonhosted.org/packages/3c/d4/73058b6d5390d32cd48a097372cf78d2adc635887e6aec200c9429ee9790/datasette-1.0a48-py3-none-any.whl"
+    },
+    "httpx2": {
+      "version": "2.18.1",
+      "file": "httpx2-2.18.1-py3-none-any.whl",
+      "sha256": "72412b3d2491b60287ed0d261b197e3b1b884212a2054925cc486a8f3d878372",
+      "url": "https://files.pythonhosted.org/packages/ec/bc/be583006efe6a5bd50d64d3bbbea90d2bd42a5541868eda4d13359e17d18/httpx2-2.18.1-py3-none-any.whl"
+    },
+    "httpx2-jsfetch": {
+      "version": "1.0",
+      "file": "httpx2_jsfetch-1.0-py3-none-any.whl",
+      "sha256": "cb916b707601e69a07721aabc8f3f6659be3a6893bc1ff5c6f9e02241df2da32",
+      "url": "https://files.pythonhosted.org/packages/9b/43/832f631d32e4f1211caa2ba368317739fe71f0b8530e4c9d15dc454bac2a/httpx2_jsfetch-1.0-py3-none-any.whl"
+    },
+    "idna": {
+      "version": "3.22",
+      "file": "idna-3.22-py3-none-any.whl",
+      "sha256": "31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4",
+      "url": "https://files.pythonhosted.org/packages/30/a7/caf58945e4b58d65a2e1600a58874c054186ed409c4ea39de423a0862dcb/idna-3.22-py3-none-any.whl"
+    },
+    "itsdangerous": {
+      "version": "2.2.0",
+      "file": "itsdangerous-2.2.0-py3-none-any.whl",
+      "sha256": "c6242fc49e35958c8b15141343aa660db5fc54d4f13a1db01a3f5891b98700ef",
+      "url": "https://files.pythonhosted.org/packages/04/96/92447566d16df59b2a776c0fb82dbc4d9e07cd95062562af01e408583fc4/itsdangerous-2.2.0-py3-none-any.whl"
+    },
+    "jinja2": {
+      "version": "3.1.6",
+      "file": "jinja2-3.1.6-py3-none-any.whl",
+      "sha256": "9330ec9cf2241fb8fc352928ea5e72016bf82de1d3d3b71ffea52a093a3ebab8",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/jinja2-3.1.6-py3-none-any.whl"
+    },
+    "markupsafe": {
+      "version": "3.0.3",
+      "file": "markupsafe-3.0.3-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "sha256": "b44c364dc0d19e4210ce68ab77833c2b5d608f78fe6966263add4fc1fa667d97",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/markupsafe-3.0.3-cp314-cp314-pyemscripten_2026_0_wasm32.whl"
+    },
+    "mergedeep": {
+      "version": "1.3.4",
+      "file": "mergedeep-1.3.4-py3-none-any.whl",
+      "sha256": "70775750742b25c0d8f36c55aed03d24c3384d17c951b3175d898bd778ef0307",
+      "url": "https://files.pythonhosted.org/packages/2c/19/04f9b178c2d8a15b076c8b5140708fa6ffc5601fb6f1e975537072df5b2a/mergedeep-1.3.4-py3-none-any.whl"
+    },
+    "opentelemetry-api": {
+      "version": "1.46.1",
+      "file": "opentelemetry_api-1.46.1-py3-none-any.whl",
+      "sha256": "d1250d198381c8e55dc42239e073a9c413cd4149281419971ab766f9e8e2e4b5",
+      "url": "https://files.pythonhosted.org/packages/f1/f0/20152aa78eaed1f3546b5ab5694084370244c562f930f74c4ad8a31170dd/opentelemetry_api-1.46.1-py3-none-any.whl"
+    },
+    "pluggy": {
+      "version": "1.6.0",
+      "file": "pluggy-1.6.0-py3-none-any.whl",
+      "sha256": "d9d6b776793b43137ea724291c466154764491db5fe6a4d8197a84b0cf592c7d",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pluggy-1.6.0-py3-none-any.whl"
+    },
+    "pydantic": {
+      "version": "2.12.5",
+      "file": "pydantic-2.12.5-py3-none-any.whl",
+      "sha256": "04854875001e07a8a74d87b7c80296cba168773d8c9804e232d695f82484d7d7",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pydantic-2.12.5-py3-none-any.whl"
+    },
+    "pydantic-core": {
+      "version": "2.41.5",
+      "file": "pydantic_core-2.41.5-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "sha256": "54703fa42a0d4d574283cfb8f08050ba7820c9a42b0a21bc1286407d9a9e54da",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pydantic_core-2.41.5-cp314-cp314-pyemscripten_2026_0_wasm32.whl"
+    },
+    "pyparsing": {
+      "version": "3.3.2",
+      "file": "pyparsing-3.3.2-py3-none-any.whl",
+      "sha256": "f0dd8225b5f8e945980b400bd465b4b90cb0498a2eede0d9dbea98372f6110c5",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyparsing-3.3.2-py3-none-any.whl"
+    },
+    "python-dateutil": {
+      "version": "2.9.0.post0",
+      "file": "python_dateutil-2.9.0.post0-py2.py3-none-any.whl",
+      "sha256": "9b13365edf9c188f570baf9c540bbb3029ada2a2dacb9694b3659941693ee9e5",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/python_dateutil-2.9.0.post0-py2.py3-none-any.whl"
+    },
+    "python-multipart": {
+      "version": "0.0.15",
+      "file": "python_multipart-0.0.15-py3-none-any.whl",
+      "sha256": "167e3fc3d115de7849efb43e061f213350c87d72ba64fcd014b0ae15ce5e7d4c",
+      "url": "https://files.pythonhosted.org/packages/a0/b0/1f4781c7764dbf1dc091bf39c2125275587d9ebc5fece14f863aee457aa0/python_multipart-0.0.15-py3-none-any.whl"
+    },
+    "pyyaml": {
+      "version": "6.0.3",
+      "file": "pyyaml-6.0.3-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "sha256": "a05d2a48c13ed72a8c60c73b30b753a25c3a591bb66c15428b7e95e69a9e806f",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyyaml-6.0.3-cp314-cp314-pyemscripten_2026_0_wasm32.whl"
+    },
+    "setuptools": {
+      "version": "82.0.1",
+      "file": "setuptools-82.0.1-py3-none-any.whl",
+      "sha256": "f411555185daefde67e99bec050782a5390ea62270ac6cddc2dab7bea70e53b1",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/setuptools-82.0.1-py3-none-any.whl"
+    },
+    "six": {
+      "version": "1.17.0",
+      "file": "six-1.17.0-py2.py3-none-any.whl",
+      "sha256": "228c50f73aa7addf2c2ccf2979c256802a59ab69cad8152b31b9443cc8140f42",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/six-1.17.0-py2.py3-none-any.whl"
+    },
+    "sqlite-fts4": {
+      "version": "1.0.3",
+      "file": "sqlite_fts4-1.0.3-py3-none-any.whl",
+      "sha256": "0359edd8dea6fd73c848989e1e2b1f31a50fe5f9d7272299ff0e8dbaa62d035f",
+      "url": "https://files.pythonhosted.org/packages/51/29/0096e8b1811aaa78cfb296996f621f41120c21c2f5cd448ae1d54979d9fc/sqlite_fts4-1.0.3-py3-none-any.whl"
+    },
+    "sqlite-utils": {
+      "version": "4.4",
+      "file": "sqlite_utils-4.4-py3-none-any.whl",
+      "sha256": "aa789748a5dd8b6517f92e97d2aa609040d80f209bc32e1a7c3af8ecc247b0c5",
+      "url": "https://files.pythonhosted.org/packages/d8/dd/f82db59809953df8ec0d93041834f8364e91d8acd11ae74dbd7440685d2c/sqlite_utils-4.4-py3-none-any.whl"
+    },
+    "tabulate": {
+      "version": "0.10.0",
+      "file": "tabulate-0.10.0-py3-none-any.whl",
+      "sha256": "f0b0622e567335c8fabaaa659f1b33bcb6ddfe2e496071b743aa113f8774f2d3",
+      "url": "https://files.pythonhosted.org/packages/99/55/db07de81b5c630da5cbf5c7df646580ca26dfaefa593667fc6f2fe016d2e/tabulate-0.10.0-py3-none-any.whl"
+    },
+    "typing-extensions": {
+      "version": "4.15.0",
+      "file": "typing_extensions-4.15.0-py3-none-any.whl",
+      "sha256": "4fec68770a05408e668a4fa53d6bf4f0f684b9dacf820c7c5d6e97d3ad225e29",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/typing_extensions-4.15.0-py3-none-any.whl"
+    },
+    "typing-inspection": {
+      "version": "0.4.2",
+      "file": "typing_inspection-0.4.2-py3-none-any.whl",
+      "sha256": "deb989630985f7a7296b90357a947a804a7612cecbb6439d6e71128e01f61051",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/typing_inspection-0.4.2-py3-none-any.whl"
+    }
+  }
+}
