@@ -2,6 +2,7 @@
 import { BRIDGE_PY, RUNTIME_PY, HANDLE_PY, MANIFEST } from "./python.js";
 
 import { asgiRequests, toBytes } from "./transport.js";
+import { resolvePlugins, loadPlugins } from "./plugins.js";
 
 export { MANIFEST };
 
@@ -41,6 +42,7 @@ function uniqueName(name, used) {
  * @param {object} options            see README: databases, csv, tsv, json
  */
 export async function boot({ loadPyodide, indexURL, readUrl, log = () => {}, changed }, options = {}) {
+  const plugins = resolvePlugins(options.install, indexURL);
   const baseUrl = options.baseUrl || "/";
   if (!baseUrl.startsWith("/") || !baseUrl.endsWith("/")) {
     throw new Error('baseUrl must start and end with "/"');
@@ -99,6 +101,7 @@ export async function boot({ loadPyodide, indexURL, readUrl, log = () => {}, cha
     await pyodide._api.loadDynlib(lib.path, lib.global, []);
   }
 
+  const manifest = await loadPlugins(pyodide, plugins, indexURL, readUrl, log);
   for (const file of pendingFiles) {
     pyodide.FS.writeFile(file.path, await file.bytes);
   }
@@ -109,6 +112,8 @@ export async function boot({ loadPyodide, indexURL, readUrl, log = () => {}, cha
   const settings = {
     base_url: baseUrl,
     stylesheet: options.stylesheet,
+    land_url: manifest.optionalPlugins?.["datasette-maplibre"] && manifest.plugins.includes("datasette-maplibre")
+      ? indexURL + "land.geojson" : null,
     databases,
     imports,
     memory: !!options.memory || (!databases.length && !imports.length),
@@ -126,7 +131,7 @@ export async function boot({ loadPyodide, indexURL, readUrl, log = () => {}, cha
   }
   let added = 0;
   return {
-    manifest: MANIFEST,
+    manifest,
     pyodide,
     baseUrl,
 

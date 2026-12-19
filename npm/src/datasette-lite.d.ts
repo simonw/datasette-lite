@@ -4,6 +4,8 @@ export interface Manifest {
   python: string;
   sqlite: string;
   plugins: string[];
+  optionalPlugins: Record<string, Array<{ version: string; file: string; sha256: string; url: string }>>;
+  playground: boolean;
   archive: { file: string; size: number; sha256: string; dynlibs: Array<{ path: string; global: boolean }> };
   packages: Record<string, string>;
 }
@@ -47,6 +49,8 @@ export interface DatasetteLiteOptions {
   /** A same-origin script importing sw.js when the package is on a CDN. */
   serviceWorker?: string | URL;
   path?: string;
+  /** Space-separated plugin names, exact == pins or wheel URLs. Read at startup. */
+  install?: string;
   /** Space-separated parts of Datasette to hide: header, footer. */
   hide?: string;
   /** Trusted stylesheet for the Datasette document inside the frame. */

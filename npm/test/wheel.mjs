@@ -1,5 +1,5 @@
 // Packages a single-module Datasette plugin as a wheel, so the tests can load
-// it with install: [...] like any other. A wheel is a zip file; this writes
+// it using --install or a wheel URL. A wheel is a zip file; this writes
 // one with no compression, which needs nothing but a CRC. The same thing as
 // build_wheel() in ../../tests/conftest.py.
 import fs from "node:fs/promises";

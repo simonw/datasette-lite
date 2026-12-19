@@ -15,6 +15,7 @@ element.id = "ds";
 // On this site, which sends no CORS headers
 element.setAttribute("src", "/vendor/datasette-lite/demo.db");
 element.setAttribute("path", "/demo/plants");
+element.setAttribute("install", "datasette-charts==0.3a0");
 element.setAttribute("hide", "header footer");
 element.setAttribute("css", "h1 { color: rgb(12, 34, 56); }");
 if (params.get("shim")) {

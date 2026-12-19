@@ -53,6 +53,18 @@ async function openPage(url, init) {
 const ready = (page, id) =>
   page.evaluate((elementId) => document.getElementById(elementId).ready.then(() => true), id);
 
+async function assertPlugins(element, expected) {
+  const { names, registered } = await element.evaluate(async (el) => {
+    const plugins = await (await el.fetch("/-/plugins.json")).json();
+    return {
+      names: el.datasette.manifest.plugins,
+      registered: Object.fromEntries(plugins.map(p => [p.name, p.version])),
+    };
+  });
+  assert.deepEqual(names, Object.keys(expected));
+  assert.deepEqual(registered, expected);
+}
+
 // Resolves with the detail of the first datasette-navigate event whose path
 // matches. Not simply the next event: the iframe's load event for the page
 // before can still be on its way when a test has already found its content.
@@ -104,7 +116,7 @@ async function resetStylesAfterNavigation(element, frame) {
 }
 
 test("two elements on a page outside the package directory", async (t) => {
-  const page = await openPage(`${site.origin}/pages/embed.html?install=optional&root=1&s.allow_signed_tokens=on&hide=footer&css=h1%7Bdisplay:none%7D#/untouched`);
+  const page = await openPage(`${site.origin}/pages/embed.html?install=datasette-charts&root=1&s.allow_signed_tokens=on&hide=footer&css=h1%7Bdisplay:none%7D#/untouched`);
   await Promise.all([ready(page, "one"), ready(page, "two")]);
   const one = page.frameLocator("#one iframe");
   const two = page.frameLocator("#two iframe");
@@ -112,6 +124,33 @@ test("two elements on a page outside the package directory", async (t) => {
   await t.test("the host URL cannot enable signed API tokens", async () => {
     const settings = await page.locator("#one").evaluate(async el => (await el.fetch("/-/settings.json")).json());
     assert.equal(settings.allow_signed_tokens, false);
+  });
+
+  await t.test("install deduplicates whitespace-separated names per element and ignores the host URL", async () => {
+    await assertPlugins(page.locator("#one"), { "datasette-charts": "0.5a0", "datasette-maplibre": "0.1a0" });
+    await assertPlugins(page.locator("#two"), {});
+    await one.locator("#datasette-charts summary").waitFor();
+  });
+
+  await t.test("install rejects unknown, conflicting or unsupported requirements", async () => {
+    for (const [name, expected] of [
+      ["unknown-plugin", /Plugin not available in this build/],
+      ["datasette-charts==0.3", /Available: .*datasette-charts==0.3a0/],
+      ["https://example.org/datasette_charts-0.5a0-py3-none-any.whl", /Plugin not available in this build/],
+      ["datasette-charts==0.5a0 datasette_charts==0.3a0", /Conflicting plugin requirements/],
+      ["datasette-charts>=0.3", /Invalid plugin/],
+      ["file:///tmp/plugin-1-py3-none-any.whl", /Invalid plugin/],
+    ]) {
+      const error = await page.evaluate(async (name) => {
+        const el = document.createElement("datasette-lite");
+        el.setAttribute("install", "datasette-maplibre " + name);
+        document.body.append(el);
+        const error = await el.ready.catch(e => e.message);
+        el.remove();
+        return error;
+      }, name);
+      assert.match(error, expected);
+    }
   });
 
   await t.test("each shows its own data", async () => {
@@ -321,7 +360,10 @@ test("the component ignores and preserves the host fragment", async () => {
     }
     return results;
   });
-  assert.deepEqual(errors, ["install", "ref", "metadata", "root"].map((name) => "Unsupported Datasette Lite option: " + name));
+  assert.deepEqual(errors, [
+    "install must be a string",
+    ...["ref", "metadata", "root"].map((name) => "Unsupported Datasette Lite option: " + name),
+  ]);
   // Inline CSV in the demo page
   assert.equal(
     (await page.evaluate(() => document.getElementById("ds").query("select count(*) as n from harvests", { database: "data" })))[0].n,
@@ -337,6 +379,7 @@ test("without a UI the package can be loaded from another origin", async () => {
   await page.waitForFunction(() => window.result);
   const result = await page.evaluate(() => window.result);
   assert.equal(result.error, undefined);
+  assert.deepEqual(result.plugins, ["datasette-maplibre"]);
   assert.deepEqual(result.rows, [{ legs: 6 }]);
   // No service worker was needed, or registered
   assert.equal(result.registrations, 0);
@@ -387,6 +430,7 @@ test("from a CDN with no files on the site: Datasette runs in the package's fram
   await page.waitForFunction(() => document.getElementById("ds"));
   await ready(page, "ds");
   assert.equal(await page.evaluate(() => document.getElementById("ds").mode), "frame");
+  await assertPlugins(page.locator("#ds"), { "datasette-charts": "0.3a0" });
   // The element's iframe is the CDN's page; Datasette is an iframe inside that
   const outer = page.frameLocator("#ds iframe");
   assert.equal(await page.locator("#ds iframe").getAttribute("src"), cdnAssets + "frame.html");

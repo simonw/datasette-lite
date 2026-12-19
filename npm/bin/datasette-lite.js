@@ -17,6 +17,8 @@ const USAGE = `datasette-lite - Datasette, Python included, from npm
 Options for build:
   --output DIR          Output directory (default ./dist)
   --install PLUGIN      Bundle a requirement or a local .whl file (repeatable)
+  --playground          Enable arbitrary PyPI plugins and wheel URLs at runtime.
+                        Use a separate origin without private data.
   --datasette VERSION   Pin a release or provide a reviewed local .whl file
   --update              Resolve afresh instead of using the bundled default lock
   --stable              Prefer stable packages

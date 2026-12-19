@@ -8,7 +8,7 @@ const dist = new URL("../dist/", import.meta.url);
 const manifest = JSON.parse(await fs.readFile(new URL("manifest.json", dist), "utf8").catch(() => {
   throw new Error("Run npm run build before npm pack");
 }));
-if (manifest.plugins.length) {
+if (manifest.playground || manifest.plugins.length) {
   throw new Error("Run npm run build with the default package set before npm pack");
 }
 const pyodideDir = path.dirname(createRequire(import.meta.url).resolve("pyodide/package.json"));

@@ -48,9 +48,9 @@ window.addEventListener("message", (event) => {
   const port = event.ports[0];
   if (!port || !data.options) return;
   // Only this frame chooses the package directory and service worker.
-  const { path, drop, memory, databases, csv, tsv, json, hide, css } = data.options;
+  const { path, drop, memory, databases, csv, tsv, json, hide, css, install } = data.options;
   element = document.createElement("datasette-lite");
-  element.options = { path, drop, memory, databases, csv, tsv, json, hide, css };
+  element.options = { path, drop, memory, databases, csv, tsv, json, hide, css, install };
   for (const name of ["log", "navigate", "ready", "error", "sources-changed", "database-changed"]) {
     element.addEventListener("datasette-" + name, (e) => {
       port.postMessage({ event: name, detail: name == "error" ? e.detail.message : e.detail });

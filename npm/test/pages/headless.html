@@ -10,11 +10,13 @@
 const { DatasetteLite } = await import(new URLSearchParams(location.search).get("cdn") + "datasette-lite.js");
 try {
   const datasette = await DatasetteLite.start({
+    install: "datasette-maplibre",
     csv: [{ text: "name,legs\ncat,4\nbird,2", table: "animals" }],
   });
   window.result = {
     rows: await datasette.query("select sum(legs) as legs from animals"),
     version: datasette.manifest.datasette,
+    plugins: datasette.manifest.plugins,
     registrations: (await navigator.serviceWorker.getRegistrations()).length,
   };
 } catch (error) {

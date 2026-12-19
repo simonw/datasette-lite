@@ -57,6 +57,8 @@ test("installed CLI builds a static site with plugin assets and API from a locke
   const { stdout } = await run("npm", ["pack", "--json", "--pack-destination", cwd], { cwd: root });
   const [{ filename, files }] = JSON.parse(stdout);
   assert(files.some((item) => item.path === "dist/LICENSE"));
+  assert(files.some((item) => item.path === "dist/pyodide/land.geojson"));
+  assert(!files.some((item) => item.path === "dist/online.js"));
   assert(!files.some((item) => /playground|micropip|__pycache__|\/edit\/|\/node\.js$/.test(item.path)));
   await fs.writeFile(path.join(cwd, "package.json"), '{"private": true}');
   await run("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund",
@@ -80,6 +82,8 @@ test("installed CLI builds a static site with plugin assets and API from a locke
   await build("--lock", lock, "--install", wheel);
   const manifest = await readJSON(path.join(dist, "manifest.json"));
   assert.deepEqual(manifest.plugins, ["datasette-probe"]);
+  assert.equal(manifest.playground, false);
+  await assert.rejects(build("--playground"), /separate output directories/);
   assert(!("micropip" in manifest.packages));
   const emitted = await readJSON(path.join(dist, "datasette-lite.lock.json"));
   assert.equal(emitted.packages.datasette.version, manifest.datasette);

@@ -24,6 +24,14 @@ const IMPORT_EXTENSIONS = { csv: "csv", tsv: "tsv", json: "json", ndjson: "json"
 const STYLESHEET = "/-/datasette-lite.css";
 const words = (value) => (value || "").split(/\s+/).filter(Boolean);
 
+// Resolve relative wheel URLs on the host before crossing into a CDN frame.
+export function resolveInstall(value) {
+  return words(value).map(spec => {
+    if (!/\.whl(?:[?#]|$)/i.test(spec) || !URL.canParse(spec, document.baseURI)) return spec;
+    return new URL(spec, document.baseURI).href;
+  }).join(" ");
+}
+
 function componentCSS({ hide, css }) {
   const hidden = words(hide);
   const rules = [css || ""];
@@ -41,12 +49,12 @@ function randomSession() {
 
 function checkOptions(options) {
   const allowed = [
-    ...SOURCE_OPTIONS, "assets", "serviceWorker", "ui", "path", "drop", "memory", "hide", "css",
+    ...SOURCE_OPTIONS, "assets", "serviceWorker", "ui", "path", "drop", "memory", "hide", "css", "install",
   ];
   for (const key of Object.keys(options)) {
     if (!allowed.includes(key)) throw new Error(`Unsupported Datasette Lite option: ${key}`);
   }
-  for (const key of ["hide", "css"]) {
+  for (const key of ["hide", "css", "install"]) {
     if (options[key] != null && typeof options[key] !== "string") {
       throw new TypeError(`${key} must be a string`);
     }
@@ -190,6 +198,7 @@ export class DatasetteLite extends EventTarget {
     const start = this._call("start", [{
       baseUrl: this.baseUrl,
       stylesheet: this.ui ? STYLESHEET : null,
+      install: resolveInstall(options.install),
       ...sources,
       memory: !!options.memory,
     }]);
@@ -510,7 +519,7 @@ class FramedDatasette extends EventTarget {
       }
     };
     const { path, drop, memory, hide, css } = options;
-    const start = { path, drop, memory, hide, css };
+    const start = { path, drop, memory, hide, css, install: resolveInstall(options.install) };
     await Promise.all(SOURCE_OPTIONS.map(async (kind) => {
       const type = kind === "databases" ? "database" : kind;
       start[kind] = await Promise.all((options[kind] || []).map((item) => frameSource(item, type, this._life.signal)));
@@ -881,9 +890,9 @@ export class DatasetteLiteElement extends HTMLElement {
     }
   }
 
-  // Accept only declarative data sources.
+  // The worker enforces the plugin policy of the deployed build.
   _options() {
-    for (const name of ["install", "sql", "metadata", "settings", "config", "ref", "root", "sqlite"]) {
+    for (const name of ["sql", "metadata", "settings", "config", "ref", "root", "sqlite"]) {
       if (this.hasAttribute(name)) throw new Error("Unsupported Datasette Lite attribute: " + name);
     }
     const options = {
@@ -896,6 +905,7 @@ export class DatasetteLiteElement extends HTMLElement {
       assets: this.getAttribute("assets") || undefined,
       serviceWorker: this.getAttribute("service-worker") || undefined,
       path: this.getAttribute("path"),
+      install: this.getAttribute("install"),
       hide: this.getAttribute("hide"),
       css: this.getAttribute("css"),
     };

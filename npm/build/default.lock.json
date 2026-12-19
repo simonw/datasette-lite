@@ -10,6 +10,30 @@
     "python_stdlib.zip": "2bd3394a145bfbbe5bbc9d9d6ab9136abbb986c6fef6c142b3a2962227aa5c28"
   },
   "plugins": [],
+  "optionalPlugins": {
+    "datasette-charts": [
+      {
+        "version": "0.5a0",
+        "file": "datasette_charts-0.5a0-py3-none-any.whl",
+        "sha256": "1ad5518eab3c4b2b9f4634b8c078786ea99623db1e7858c135d9cec6f3d22a68",
+        "url": "https://files.pythonhosted.org/packages/c9/75/22cacd6f815a54a3894d5a7adb806c1bbbefab6d633491507e299c6a899e/datasette_charts-0.5a0-py3-none-any.whl"
+      },
+      {
+        "version": "0.3a0",
+        "file": "datasette_charts-0.3a0-py3-none-any.whl",
+        "sha256": "f75c44e66c7df00aedd06de016d4f57ffc17b4c02fb3110f4016aef934bcb299",
+        "url": "https://files.pythonhosted.org/packages/3f/5e/f9a2d26c98a95c08667ea6fa6e5728347af452922117e1980f9b8cd9dd72/datasette_charts-0.3a0-py3-none-any.whl"
+      }
+    ],
+    "datasette-maplibre": [
+      {
+        "version": "0.1a0",
+        "file": "datasette_maplibre-0.1a0-py3-none-any.whl",
+        "sha256": "4d34030aeafaed41d38073361e1d9f939911307d073bbe7cc98627b11202cfe3",
+        "url": "https://files.pythonhosted.org/packages/b4/9d/43498f16f86c128a27af275233f2ae1aea6f7c9f37f980d5d02bd10e3131/datasette_maplibre-0.1a0-py3-none-any.whl"
+      }
+    ]
+  },
   "packages": {
     "aiofiles": {
       "version": "25.1.0",
