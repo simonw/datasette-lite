@@ -2,7 +2,28 @@
 
 Embed [Datasette](https://datasette.io/) in a page, query it from JavaScript or build a static site with your own plugins. The package includes Pyodide, Python, SQLite, Datasette and their dependencies. The browser runs Python in a Web Worker. A service worker routes the UI's links, forms, plugin assets and API requests to that instance of Datasette.
 
-Try the [local build](#try-it-locally) from a checkout or use an exact published version in the [UNPKG example](#two-line-embed-from-unpkg).
+## Two-line embed from UNPKG
+
+Paste these two lines into a page served over HTTPS or localhost to explore 3,023 sightings from the [2018 Central Park Squirrel Census](https://github.com/rfordatascience/tidytuesday/blob/main/data/2019/2019-10-29/readme.md). You don't need to install anything or download a data file first.
+
+```html
+<script type="module" src="https://unpkg.com/datasette-lite@0.1.0-alpha.1/dist/datasette-lite.js" referrerpolicy="no-referrer"></script>
+<datasette-lite csv="https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2019/2019-10-29/nyc_squirrels.csv" path="/data/nyc_squirrels"></datasette-lite>
+```
+
+Try the `primary_fur_color` facet. To use your own CSV, change `csv` to its URL and set `path` to `/data/` followed by the filename without `.csv`. Omit `path` to start on the Datasette home page.
+
+The embedding page fetches the CSV and sends it to the package's `frame.html` through a private `MessageChannel`. The frame registers its own service worker on UNPKG. UNPKG receives the asset requests and its code can access the data. There is no Datasette-operated relay or fallback. For control over the code and its origin, [self-host the package](#embed-datasette-lite-in-another-page).
+
+### If your browser blocks third-party service workers
+
+Place this file at `/datasette-lite/sw.js` on your site.
+
+```js
+importScripts("https://unpkg.com/datasette-lite@0.1.0-alpha.1/dist/sw.js");
+```
+
+Add `service-worker="/datasette-lite/sw.js"` to the `<datasette-lite>` element above. The UI then runs on your origin. Keep this worker in its own directory because its scope covers that directory. This option still fetches code from UNPKG.
 
 ## Try it locally
 
@@ -21,21 +42,21 @@ Serve the directory from HTTPS or a local development server, including at a sub
 
 ## Embed on your own site
 
-Copy `dist/` into your site as `/datasette-lite/`. Put `animals.csv` next to the embedding page.
+Copy `dist/` into your site as `/datasette-lite/`.
 
 ```html
 <script type="module" src="/datasette-lite/datasette-lite.js"></script>
-<datasette-lite csv="animals.csv" path="/data/animals" drop></datasette-lite>
+<datasette-lite csv="https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2019/2019-10-29/nyc_squirrels.csv" path="/data/nyc_squirrels" drop></datasette-lite>
 ```
 
 The element reads the data URLs you provide, relative to the embedding page. Its runtime dependencies come from the package directory. Files on another origin must allow the request via CORS. To avoid external requests entirely, serve the package, data and any plugin assets from your own site. There is no installation telemetry.
 
 ### Use an npm project
 
-Run `npm pack` in this directory after `npm run build`. In a separate project install the resulting tarball and copy the browser files into your static assets directory.
+Install the package in your project and copy the browser files into your static assets directory.
 
 ```sh
-npm install /path/to/datasette-lite-0.1.0-prototype.0.tgz
+npm install datasette-lite@0.1.0-alpha.1
 npx datasette-lite copy-assets public/datasette-lite
 ```
 
@@ -44,25 +65,6 @@ In a browser entry point, `import "datasette-lite"` registers the element. Set `
 ```html
 <datasette-lite assets="/datasette-lite/" src="/db/trees.db"></datasette-lite>
 ```
-
-### Two-line embed from UNPKG
-
-Replace `VERSION` with an exact published npm version in both examples. The lightweight build emits a page using the package's version.
-
-```html
-<script type="module" src="https://unpkg.com/datasette-lite@VERSION/dist/datasette-lite.js" referrerpolicy="no-referrer"></script>
-<datasette-lite csv="animals.csv" path="/data/animals"></datasette-lite>
-```
-
-A service worker must be registered from its own origin. The element loads `frame.html` from that same package on UNPKG so the frame can register its sibling `sw.js`. The embedding page fetches the data files and passes their contents to the frame through a private `MessageChannel`. No CORS configuration is necessary for data hosted next to the embedding page.
-
-UNPKG receives the asset requests and its code can access the data. There is no Datasette-operated relay or fallback. Self-host for control over the code and its origin. If a browser blocks third-party service workers or a site blocks embedded frames, self-host the package or place this single file at `/datasette-lite/sw.js` on your site.
-
-```js
-importScripts("https://unpkg.com/datasette-lite@VERSION/dist/sw.js");
-```
-
-Keep the UNPKG module tag and use `<datasette-lite service-worker="/datasette-lite/sw.js" csv="animals.csv"></datasette-lite>`. The UI then runs on your origin. Keep this worker in its own directory because its scope covers that directory. This option still fetches code from UNPKG.
 
 ## Component API
 
@@ -262,9 +264,11 @@ Review each plugin, including code it loads in the browser. A plugin may depend 
 
 ## Publishing a release
 
-Publish a [GitHub Release](https://github.com/simonw/datasette-lite/releases/new) from a commit containing [publish.yml](https://github.com/simonw/datasette-lite/blob/main/.github/workflows/publish.yml). Use a tag like `v1.2.3` or `1.2.3-beta.1`. The workflow uses the tag without the optional `v` as the package version before building the versioned CDN URLs. The source package keeps `"private": true` to guard against accidental publication. Only the release build removes that flag.
+Publish a [GitHub Release](https://github.com/simonw/datasette-lite/releases/new) from a commit containing [publish.yml](https://github.com/simonw/datasette-lite/blob/main/.github/workflows/publish.yml). Use a tag like `v1.2.3` or `1.2.3-beta.1`. The workflow uses the tag without the optional `v` for the package version, the CDN URLs and the install command in the published README. The source package keeps `"private": true` to guard against accidental publication. Only the release build removes that flag.
 
-The workflow tests the fixed distribution and passes a tarball to a separate publishing job. A GitHub prerelease or a version with a prerelease suffix goes to the npm `next` tag. Other releases go to `latest`. Pushing a tag alone, opening a pull request and merging to main do not publish anything. After the first release, test the two-line example with that version on UNPKG.
+The workflow checks the examples in the installed package, verifies the README in the final tarball and passes that tarball to a separate publishing job. Pushing a tag alone, opening a pull request and merging to main do not publish anything.
+
+GitHub prereleases and versions with a prerelease suffix normally go to the npm `next` tag. Other releases go to `latest`. To make one prerelease the default for `npm install datasette-lite`, set the GitHub Actions repository variable `NPM_LATEST_VERSION` to its exact version without the `v` before publishing the release. Remove the variable afterwards. Once npm and UNPKG serve the new version, try the two-line example from the npm page.
 
 Configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) for the GitHub repository `simonw/datasette-lite`, workflow filename `publish.yml`, no environment and direct `npm publish` permission. The publishing job uses GitHub OIDC and generates provenance. It needs no npm token secret. A new trust configuration must be used successfully within [48 hours](https://github.blog/changelog/2026-10-02-unvalidated-npm-trusted-publishing-configurations-now-expire/) or it will need to be recreated.
 
@@ -277,4 +281,4 @@ npx playwright install chromium
 npm test
 ```
 
-Run `node --test test/browser.test.mjs` for just the browser component. To exercise another engine install its Playwright binary and use `BROWSER=firefox` or `BROWSER=webkit`. The browser tests use separate local sites for the host and simulated CDN, check self-hosting, plugin resources and streaming, and block requests outside the test servers. The build tests install a packed tarball in a clean project and exercise the browser entry point in an esbuild bundle. The two-line embed still needs a test against UNPKG once the package is published.
+Run `node --test test/browser.test.mjs` for just the browser component. To exercise another engine install its Playwright binary and use `BROWSER=firefox` or `BROWSER=webkit`. The browser tests use separate local sites for the host and simulated CDN, check self-hosting, plugin resources and streaming, and block requests outside the test servers. The build tests install a packed tarball in a clean project and exercise the browser entry point in an esbuild bundle.

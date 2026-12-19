@@ -69,6 +69,16 @@ test("installed CLI builds a static site with plugin assets and API from a locke
   assert.deepEqual(await fs.readdir(light), ["index.html"]);
   const host = await fs.readFile(path.join(light, "index.html"), "utf8");
   const pkg = await readJSON(path.join(root, "package.json"));
+  // A private checkout documents a published version. In a release, all
+  // examples in the installed README must match the package being shipped.
+  const readme = await fs.readFile(path.join(cwd, "node_modules/datasette-lite/README.md"), "utf8");
+  const install = readme.match(/^npm install datasette-lite@(\d+\.\d+\.\d+(?:-[\w.-]+)?)$/m);
+  assert(install, "Expected a versioned npm install command");
+  if (!pkg.private) assert.equal(install[1], pkg.version);
+  const cdnBase = `https://unpkg.com/datasette-lite@${install[1]}/dist/`;
+  assert(readme.includes(`src="${cdnBase}datasette-lite.js"`));
+  assert(readme.includes(`importScripts("${cdnBase}sw.js")`));
+  assert.match(readme, /<datasette-lite csv="https:\/\/[^"]+\/nyc_squirrels\.csv" path="\/data\/nyc_squirrels">/);
   assert(host.includes(`https://unpkg.com/datasette-lite@${pkg.version}/dist/datasette-lite.js`));
   assert(!host.includes("datasette.io"));
   assert.match(host, /<datasette-lite /);
@@ -133,8 +143,7 @@ test("installed CLI builds a static site with plugin assets and API from a locke
   assert.deepEqual(await page.evaluate(() => document.querySelector("datasette-lite").query("select n from numbers")), [{ n: 42 }]);
   assert.deepEqual(external, []);
 
-  // Exercise the generated host page across origins using a local substitute
-  // for UNPKG until the first version has been published.
+  // Exercise the generated host page across origins using a local substitute for UNPKG.
   const cdn = await startServer({
     distDir: path.join(cwd, "node_modules/datasette-lite/dist"),
     cors: true, hostname: "localhost",
