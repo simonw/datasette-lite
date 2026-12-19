@@ -52,6 +52,8 @@ let startup = {
   sqlite: urlParams.get("sqlite"),
   sqliteUrls: urlParams.getAll("url").map(fixUrl),
   memory: !!urlParams.get("memory"),
+  data: urlParams.get("data") === "1",
+  export: urlParams.get("export") === "1",
   metadataUrl: fixUrl(urlParams.get("metadata")),
   configUrl: fixUrl(urlParams.get("config")),
   csvUrls: urlParams.getAll("csv").map(fixUrl),
@@ -913,12 +915,12 @@ const MANAGE_PLUGINS_CSS = `
 `;
 
 // The plugins Datasette says are installed: [{name, version}], without
-// Datasette Lite's own. Empty if Datasette will not say.
+// Datasette Lite's built-in plugins. Empty if Datasette will not say.
 async function installedPlugins() {
   try {
     const response = await fetch(APP_BASE + "-/plugins.json");
     const plugins = response.ok ? await response.json() : [];
-    return plugins.filter((plugin) => plugin.name != "datasette_lite");
+    return plugins.filter((plugin) => !["datasette_lite", "datasette_lite_export"].includes(plugin.name));
   } catch (error) {
     return [];
   }

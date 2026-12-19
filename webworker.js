@@ -1106,6 +1106,46 @@ with step("Installing Datasette") as install_step:
 import re
 
 
+try:
+    from packaging.requirements import Requirement
+except ImportError:
+    try:
+        # micropip carries its own copy
+        from micropip._vendored.packaging.src.packaging.requirements import Requirement
+    except ImportError:
+        Requirement = None
+
+
+async def install_with_fallback(requirement, pre=False):
+    """A plugin, or one of its dependencies, may need a wheel from wheels/."""
+    tried = set()
+    while True:
+        try:
+            await micropip.install(requirement, pre=pre)
+            return
+        except ValueError as ex:
+            # micropip reports the unsatisfied requirement, even when it
+            # is a dependency several levels down.
+            match = re.match(r"Can't find a pure Python 3 wheel for '(.+)'\.", str(ex))
+            if not match or Requirement is None:
+                raise
+            missing = Requirement(match.group(1))
+            name = normalize_name(missing.name)
+            if name in tried or missing.url:
+                raise
+            tried.add(name)
+            # The parent already satisfied any marker, e.g. extra == "csv".
+            # Installing separately would lose the parent's extras.
+            missing.marker = None
+        # Ask micropip to resolve just the missing requirement against
+        # Lite's Simple API index. It still checks versions and wheel tags.
+        # PyPI is available for dependencies of the fallback wheel.
+        with step("Looking for a fallback wheel for " + name):
+            await micropip.install(
+                str(missing), pre=pre, index_urls=[settings["wheel_index"], "PYPI"]
+            )
+
+
 async def install_resolving_conflicts(requirement, attempts=5, pre=False):
     """micropip can't upgrade an already installed package, so a plugin that
     needs e.g. click>=8.3.1 fails if Datasette already pulled in Pyodide's
@@ -1113,15 +1153,15 @@ async def install_resolving_conflicts(requirement, attempts=5, pre=False):
     safe to uninstall the conflicting package and install what was asked for."""
     for _ in range(attempts):
         try:
-            await micropip.install(requirement, pre=pre)
+            await install_with_fallback(requirement, pre=pre)
             return
         except ValueError as ex:
             match = re.search(r"Requested '(.+?)', but (\S+)==\S+ is already installed", str(ex))
             if not match:
                 raise
             micropip.uninstall(match.group(2))
-            await micropip.install(match.group(1))
-    await micropip.install(requirement, pre=pre)
+            await install_with_fallback(match.group(1))
+    await install_with_fallback(requirement, pre=pre)
 
 
 def normalize_name(name):
@@ -1151,13 +1191,11 @@ async def install_plugin(install, in_place=False):
     in_place is for a Datasette that is already running - see
     change_plugins(). A package that has been imported cannot be swapped for
     another version, so a conflict is then left as the error it is."""
+    install_requirements = install_with_fallback if in_place else install_resolving_conflicts
     if not install["source_url"]:
         name = requirement_name(install["requirement"])
         with step("Installing " + install["requirement"]) as plugin_step:
-            if in_place:
-                await micropip.install(install["requirement"], pre=settings["pre"])
-            else:
-                await install_resolving_conflicts(install["requirement"], pre=settings["pre"])
+            await install_requirements(install["requirement"], pre=settings["pre"])
             # Named once it is known which version that is. The URL of a
             # wheel already says, and is left as it is.
             if name and ".whl" not in install["requirement"]:
@@ -1209,10 +1247,7 @@ async def install_plugin(install, in_place=False):
             " (commit {})".format(plugin_commit[:7]) if plugin_commit else ""
         ))
         if plugin_dependencies:
-            if in_place:
-                await micropip.install(plugin_dependencies, pre=settings["pre"])
-            else:
-                await install_resolving_conflicts(plugin_dependencies, pre=settings["pre"])
+            await install_requirements(plugin_dependencies, pre=settings["pre"])
     return normalize_name(plugin_name)
 
 
@@ -1233,14 +1268,8 @@ async def install_missing_requirements():
     what is installed against each package's own metadata and install
     anything that is missing."""
     from importlib.metadata import distributions
-    try:
-        from packaging.requirements import Requirement
-    except ImportError:
-        try:
-            # micropip carries its own copy
-            from micropip._vendored.packaging.src.packaging.requirements import Requirement
-        except ImportError:
-            return
+    if Requirement is None:
+        return
 
     normalize = normalize_name
 
@@ -1254,14 +1283,17 @@ async def install_missing_requirements():
                 # Skips optional extras, and requirements for other platforms
                 if requirement.marker and not requirement.marker.evaluate({"extra": ""}):
                     continue
+                # Never replace a direct URL with a package from an index.
+                if requirement.url:
+                    continue
                 if normalize(requirement.name) not in installed:
-                    missing.add(requirement.name)
+                    missing.add(requirement.name + str(requirement.specifier))
         if not missing:
             return
         with step("Installing missing dependencies: " + ", ".join(sorted(missing))):
-            for name in sorted(missing):
+            for spec in sorted(missing):
                 try:
-                    await micropip.install(name)
+                    await install_with_fallback(spec)
                 except Exception:
                     # Not installable here - leave it to fail where it is used,
                     # as it would have without this check
@@ -1741,6 +1773,85 @@ def register_datasette_lite_plugin():
     return True
 
 
+def register_export_plugin():
+    """?export=1 adds an action for downloading a snapshot of a database.
+    The datasette-export-database plugin uses a subprocess, which Pyodide
+    cannot start. SQLite's backup API works in the worker itself."""
+    from contextlib import closing
+    from datetime import datetime, timezone
+    import tempfile
+    import types
+    from urllib.parse import quote
+    from datasette import hookimpl, NotFound
+    from datasette.plugins import pm
+    from datasette.utils import tilde_decode
+    from datasette.utils.asgi import asgi_send_file
+    from jinja2.filters import do_filesizeformat
+
+    async def can_export(datasette, db, actor):
+        if not db.path or db.name == "_internal" or not datasette.setting("allow_download"):
+            return False
+        if hasattr(datasette, "allowed"):
+            from datasette.resources import DatabaseResource
+            return await datasette.allowed(
+                actor=actor, action="view-database-download", resource=DatabaseResource(db.name)
+            )
+        # Datasette 0.x
+        visible, _ = await datasette.check_visibility(actor, permissions=[
+            ("view-database-download", db.name), ("view-database", db.name), "view-instance",
+        ])
+        return visible
+
+    @hookimpl
+    async def database_actions(datasette, database, actor):
+        db = datasette.get_database(database)
+        if await can_export(datasette, db, actor):
+            return [{
+                "href": datasette.urls.database(database) + "/-/lite-export-database",
+                "label": "Export this database",
+                "description": "Download a SQLite snapshot including your changes ({})".format(
+                    do_filesizeformat(db.size)
+                ),
+            }]
+
+    async def export_database(datasette, request, send):
+        try:
+            db = datasette.get_database(route=tilde_decode(request.url_vars["database"]))
+        except KeyError:
+            raise NotFound("Database not found")
+        if not await can_export(datasette, db, request.actor):
+            raise NotFound("Database cannot be exported")
+
+        # Take a consistent copy, including changes still in the WAL. Keep it
+        # separate from the live database while the browser downloads it.
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "snapshot.db")
+
+            def snapshot(conn):
+                with closing(sqlite3.connect(path)) as target:
+                    conn.backup(target)
+
+            await db.execute_fn(snapshot)
+            filename = "{}-{:%Y-%m-%d-%H-%M}.db".format(db.name, datetime.now(timezone.utc))
+            disposition = "attachment; filename*=UTF-8''" + quote(filename, safe="")
+            await asgi_send_file(
+                send, path, content_type="application/vnd.sqlite3", chunk_size=65536,
+                headers={"content-disposition": disposition},
+            )
+
+    @hookimpl
+    def register_routes():
+        return [(r"^/(?P<database>[^/]+)/-/lite-export-database$", export_database)]
+
+    plugin = types.ModuleType("datasette_lite_export")
+    plugin.database_actions = database_actions
+    plugin.register_routes = register_routes
+    pm.register(plugin, name="datasette_lite_export")
+
+
+if settings["export"]:
+    register_export_plugin()
+
 datasette_kwargs = {}
 if register_datasette_lite_plugin():
     # Manage plugins creates a new Datasette on each in-place change. Give
@@ -1828,10 +1939,8 @@ def is_installed(name):
 
 def packages_needed_by(roots):
     "The normalized names of these packages and of everything they require"
-    try:
-        from packaging.requirements import Requirement
-    except ImportError:
-        from micropip._vendored.packaging.src.packaging.requirements import Requirement
+    if Requirement is None:
+        raise NeedsRestart()
     installed = {
         normalize_name(dist.metadata["Name"]): dist
         for dist in importlib.metadata.distributions()
@@ -2226,7 +2335,9 @@ async function startDatasette(settings) {
       sources.push([sourceType, urls]);
     }
   });
-  if (sources.length || repos.length) {
+  // ?data=1 requests the same file used for imports, even without any sources.
+  const needsData = settings.data || sources.length || repos.length;
+  if (needsData && !toLoad.some(([name]) => name === "data.db")) {
     toLoad.push(["data.db", null]);
   }
   const shouldLoadDefaults = !toLoad.length && !settings.memory;
@@ -2280,6 +2391,7 @@ async function startDatasette(settings) {
     pre,
     sqlite_version: sqliteWheelUrl ? settings.sqlite : null,
     sqlite_wheel_url: sqliteWheelUrl,
+    wheel_index: new URL("wheels", self.location.href).href,
     installs,
     metadata_url: settings.metadataUrl || null,
     config_url: settings.configUrl || null,
@@ -2288,6 +2400,7 @@ async function startDatasette(settings) {
     fks: settings.fks || [],
     labels: settings.labels || [],
     memory: !!settings.memory,
+    export: !!settings.export,
     root: !!settings.root,
     base_url: settings.baseUrl,
   }));
