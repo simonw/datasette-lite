@@ -92,7 +92,10 @@ button:disabled { opacity: 0.5; cursor: default; }
 .checks label, summary { cursor: pointer; }
 .checks input { margin: 0 0.3rem 0 0; vertical-align: middle; accent-color: var(--blue); }
 #appearance button { margin: 0; padding: 0.15rem 0.5rem; }
-#css { min-height: 4.75rem; margin-top: 0.35rem; line-height: 1.4; }
+#appearance textarea { min-height: 0; margin-top: 0.35rem; line-height: 1.4; }
+#plugins { margin-top: 0.9rem; padding-top: 0.7rem; border-top: 1px solid var(--line); }
+#plugins .between:last-child { margin-top: 0.5rem; }
+#plugins small { color: var(--quiet); }
 details { margin-top: 0.6rem; color: var(--blue); }
 details .between { margin-top: 0.6rem; }
 details pre { color: var(--ink); }
@@ -113,7 +116,7 @@ pre {
 <body>
 <main>
   <h1>Datasette Lite in a web component</h1>
-  <p class="lede">Explore the garden database below or query it from this page. The <code>&lt;datasette-lite&gt;</code> element runs Python, SQLite and Datasette in your browser using files served entirely from this site.</p>
+  <p class="lede">Explore the garden database below or query it from this page. The <code>&lt;datasette-lite&gt;</code> element runs Python, SQLite and Datasette in your browser.</p>
   <ul class="facts">
     <li>Datasette <b id="fact-datasette">…</b></li>
     <li>Python <b id="fact-python">…</b></li>
@@ -136,6 +139,18 @@ pre {
         <button id="example-style">Try example</button>
       </div>
       <textarea id="css" rows="3" spellcheck="false" placeholder="h1 { color: teal; }"></textarea>
+      <div id="plugins" hidden>
+        <div class="between">
+          <h2><label for="install">Plugins</label></h2>
+          <button id="example-plugins">Try both</button>
+        </div>
+        <textarea id="install" rows="2" spellcheck="false" autocapitalize="off" placeholder="datasette-charts datasette-maplibre"></textarea>
+        <small id="online-warning" hidden>Playground plugins can run third-party code and access your data. Only load plugins you trust.</small>
+        <div class="between">
+          <button id="apply-plugins" disabled>Restart demo</button>
+          <small>Starts with sample data</small>
+        </div>
+      </div>
       <details>
         <summary>Show embed HTML</summary>
         <div class="between">
@@ -184,10 +199,25 @@ group by gardens.id</textarea>
 
 <script type="module">
 import "./datasette-lite.js";
+import { resolveInstall } from "./element.js";
 
-const started = performance.now();
+let started = performance.now();
+let changed = false;
 const element = document.getElementById("ds");
 const $ = (id) => document.getElementById(id);
+const dataControls = ["run", "file", "download"];
+
+function requestedPlugins() {
+  return resolveInstall($("install").value);
+}
+
+function configurePlugins(target) {
+  const install = requestedPlugins();
+  if (install) target.setAttribute("install", install);
+  else target.removeAttribute("install");
+  // The gardens table has coordinates for MapLibre.
+  target.setAttribute("path", /datasette[-_]maplibre/i.test(install) ? "/demo/gardens" : "/demo/plants");
+}
 
 function updateAppearance() {
   const hide = ["header", "footer"].filter(name => $("hide-" + name).checked).join(" ");
@@ -202,6 +232,8 @@ function updateAppearance() {
   const example = element.cloneNode(false);
   example.removeAttribute("id");
   example.setAttribute("src", new URL("./demo.db", document.baseURI).href);
+  configurePlugins(example);
+  $("apply-plugins").disabled = requestedPlugins() === (element.getAttribute("install") || "");
   const script = document.createElement("script");
   script.type = "module";
   script.src = new URL("./datasette-lite.js", document.baseURI).href;
@@ -235,7 +267,32 @@ $("reset-style").addEventListener("click", () => {
 });
 updateAppearance();
 
-// Count anything fetched from another host - there should never be any
+// Plugin changes require a new interpreter. Never discard imported data
+// just because someone typed a requirement or copied a snippet.
+function restartDemo() {
+  if (changed && !confirm("Restart with sample data? Files and changes in this tab will be lost.")) return;
+  element.remove();
+  element.terminate();
+  configurePlugins(element);
+  for (const id of dataControls) $(id).disabled = true;
+  $("result").hidden = true;
+  $("file").value = "";
+  $("fact-time").textContent = $("path").textContent = "…";
+  changed = false;
+  started = performance.now();
+  $("appearance").after(element);
+  updateAppearance();
+}
+$("example-plugins").addEventListener("click", () => {
+  $("install").value = "datasette-charts datasette-maplibre";
+  updateAppearance();
+  restartDemo();
+});
+$("apply-plugins").addEventListener("click", restartDemo);
+element.addEventListener("datasette-sources-changed", () => { changed = true; });
+element.addEventListener("datasette-database-changed", () => { changed = true; });
+
+// Count resources loaded from other hosts by the demo page.
 let external = 0;
 new PerformanceObserver((list) => {
   for (const entry of list.getEntries()) {
@@ -246,10 +303,15 @@ new PerformanceObserver((list) => {
 }).observe({ type: "resource", buffered: true });
 
 element.addEventListener("datasette-ready", (event) => {
+  const { playground, optionalPlugins } = event.detail;
+  $("plugins").hidden = !playground && !Object.keys(optionalPlugins || {}).length;
+  $("online-warning").hidden = !playground;
+  $("example-plugins").hidden = !playground && !(optionalPlugins?.["datasette-charts"] && optionalPlugins?.["datasette-maplibre"]);
+  if (playground) document.title = "Datasette Lite · Playground";
   $("fact-datasette").textContent = event.detail.datasette;
   $("fact-python").textContent = event.detail.python;
   $("fact-time").textContent = ((performance.now() - started) / 1000).toFixed(1) + "s";
-  for (const id of ["run", "file", "download"]) $(id).disabled = false;
+  for (const id of dataControls) $(id).disabled = false;
 });
 element.addEventListener("datasette-navigate", (event) => {
   $("path").textContent = event.detail.path;

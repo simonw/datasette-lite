@@ -15,7 +15,7 @@ npm run build
 uv run python -m http.server --bind 127.0.0.1 --directory dist 8001
 ```
 
-Open [the demo](http://127.0.0.1:8001/). It includes a sample SQLite database, inline CSV, a SQL query panel and file drops. Use **Appearance** to hide the header and footer or preview your own CSS. **Show embed HTML** gives you the markup to embed the sample database with those styles. The first build downloads packages. Once built, everything the demo needs is in `dist/`.
+Open [the demo](http://127.0.0.1:8001/). It includes a sample SQLite database, inline CSV, a SQL query panel and file drops. Use **Appearance** to hide the header and footer or preview your own CSS. Click **Try both** under **Plugins** to see Charts and MapLibre on the gardens table. **Show embed HTML** lets you copy the markup with your settings. The first build downloads packages. Once built, everything the default demo needs is in `dist/`.
 
 Serve the directory from HTTPS or a local development server, including at a subdirectory. Opening `index.html` via `file://` cannot register the service worker. Serve `.html` as HTML, `.js` and `.mjs` as JavaScript and `.wasm` as `application/wasm`. Keep the directory layout intact.
 
@@ -73,6 +73,7 @@ Each element has its own Python worker, data and Datasette session. The element 
 | `src` | One or more SQLite database URLs. The database name defaults to the file name without its extension. |
 | `csv`, `tsv`, `json` | Import tables into the `data` database. JSON accepts arrays of objects, newline-delimited records, keyed objects and a nested list of records. |
 | `path` | Initial Datasette path, including any query and fragment. Change this attribute to navigate after startup. |
+| `install` | Space-separated [plugin names, exact versions or wheel URLs](#loading-plugins). Read once at startup. |
 | `hide` | Space-separated list of parts to hide. Accepts `header`, `footer` or both. Unknown names are ignored. |
 | `css` | Custom stylesheet for the Datasette pages inside this component. |
 | `drop` | Allow the user to drop local files on Datasette. |
@@ -93,6 +94,48 @@ spider,8
   </script>
 </datasette-lite>
 ```
+
+### Loading plugins
+
+```html
+<datasette-lite src="demo.db" path="/demo/gardens"
+  install="datasette-charts datasette-maplibre"></datasette-lite>
+```
+
+Each instance loads its own plugins before Datasette starts. The same string works as `element.options.install` or the `install` option to `DatasetteLite.start()`. Leave it out to run with just the plugins built into the distribution. Changing the attribute after startup leaves the running session alone. The demo offers **Restart demo** to try a different selection with fresh sample data.
+
+The default build serves optional wheels from its own directory and checks their SHA-256 hashes before unpacking them. It has no PyPI installer. Choose from the following versions.
+
+| Plugin | Default | Other available pins |
+| --- | --- | --- |
+| `datasette-charts` | `0.5a0` | `0.3a0` |
+| `datasette-maplibre` | `0.1a0` | |
+
+Use `==` to select an exact version. The following two examples work from the demo directory.
+
+```html
+<datasette-lite src="demo.db" install="datasette-charts==0.3a0"></datasette-lite>
+<datasette-lite src="demo.db" install="./pyodide/datasette_maplibre-0.1a0-py3-none-any.whl"></datasette-lite>
+```
+
+Relative URLs resolve against the embedding page, including when the component runs in a CDN frame. The fixed build accepts the bundled wheel URL or its exact source URL from `manifest.json` and uses the local copy in either case. A matching filename on an unrelated host is insufficient. Repeated names load once. Unsupported plugins, unavailable pins and conflicting versions reject `ready` and emit `datasette-error` on the element. The component ignores `?install=` on the host page.
+
+The optional MapLibre plugin uses local Natural Earth coastlines from the world-atlas data bundled with Charts. It displays your data without fetching street tiles or fonts. In this mode the embedded pages block off-site images, including images specified by popup data.
+
+### Playground builds
+
+For other compatible PyPI plugins and direct wheel URLs, build a Playground on a separate origin. Plugins can execute Python and JavaScript and read data in that environment. Use trusted plugins and public data. Keep untrusted input out of `install`.
+
+```sh
+node bin/datasette-lite.js build --playground --output .cache/playground
+```
+
+```html
+<datasette-lite src="demo.db"
+  install="datasette-charts==0.3a0 https://example.org/my_plugin-1.0-py3-none-any.whl"></datasette-lite>
+```
+
+This build includes micropip and can fetch dependencies from PyPI and the Pyodide distribution. It accepts HTTP(S) wheel URLs with standard wheel filenames. Encode spaces as `%20`. The wheel host must allow CORS requests from the worker's origin. Append `#sha256=` followed by a 64-digit hexadecimal digest to verify a direct download. A plugin and all its dependencies must work on Pyodide. A page attribute or query string cannot switch the fixed distribution into Playground mode.
 
 ### Styling Datasette
 
@@ -163,7 +206,7 @@ Listen on the element itself. Each custom event carries its payload in `event.de
 | `datasette-sources-changed` | `{ sources }` after a successful addition. No file contents are included. Local mode includes HTTP(S) URLs only for sources explicitly marked `shareable: true`. |
 | `datasette-database-changed` | `{ database, revision }` after a database change |
 
-The fixed browser build has no runtime installer. Startup SQL, remote metadata, configuration, root access, alternate Datasette revisions and package selection are unavailable. Treat deployment paths and application options as trusted publisher input.
+The ready manifest lists active plugin names in `plugins`, versions in `packages`, and the fixed build's catalog in `optionalPlugins`. Startup SQL, remote metadata, configuration, root access and alternate Datasette revisions are unavailable. Treat deployment paths and application options as trusted publisher input.
 
 The component and the browser API disable signed API tokens on Datasette versions that support `allow_signed_tokens`. The embedding page's URL cannot enable them.
 
@@ -199,11 +242,12 @@ node bin/datasette-lite.js build --lock .cache/charts/datasette-lite.lock.json -
 node bin/datasette-lite.js info
 ```
 
-`build` defaults to `dist/` and the checked-in `build/default.lock.json`. The default build with Datasette 1.0a48 and Pyodide 314.0.8 takes about 16 MiB on disk or 9 MiB with gzip. The output includes `manifest.json` with versions and `datasette-lite.lock.json` with dependency sources and SHA-256 hashes. The builder packs Python packages into a single archive, boots Datasette with network fetching disabled, runs a query, renders a table and reports raw and compressed sizes. `info` describes the package's own `dist/`.
+`build` defaults to `dist/` and the checked-in `build/default.lock.json`. The default build with Datasette 1.0a48 and Pyodide 314.0.8 takes about 17 MiB on disk or 10 MiB with gzip. The output includes `manifest.json` with versions and `datasette-lite.lock.json` with dependency sources and SHA-256 hashes. The builder packs the base packages into one archive and keeps the optional wheels separate. It boots Datasette with network fetching disabled, runs a query, renders a table and reports raw and compressed sizes. `info` describes the package's own `dist/`.
 
 | Build flag | Effect |
 | --- | --- |
-| `--install REQUIREMENT` | Resolve a plugin from PyPI or include a local wheel. Repeat for more plugins. |
+| `--install REQUIREMENT` | Resolve a plugin from PyPI or include a local wheel. Repeat for more plugins. These plugins are always active. |
+| `--playground` | Include the online installer for arbitrary PyPI plugins and wheel URLs. Use a separate output directory and origin. |
 | `--datasette VERSION` | Choose a release or provide a reviewed local wheel instead of a version number. |
 | `--stable` | Prefer stable releases when resolving. |
 | `--update` | Resolve a fresh set of dependencies. |

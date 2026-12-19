@@ -338,6 +338,35 @@ test("the demo previews hide and css and copies reusable HTML", async () => {
   await page.context().close();
 });
 
+test("the demo runs both plugins and accepts a locked wheel URL and a pin", async () => {
+  const page = await openPage(`${site.origin}/vendor/datasette-lite/index.html`);
+  const element = page.locator("#ds");
+  await page.getByRole("button", { name: "Try both" }).click();
+  await ready(page, "ds");
+  await assertPlugins(element, { "datasette-charts": "0.5a0", "datasette-maplibre": "0.1a0" });
+  const frame = page.frameLocator("#ds iframe");
+  await frame.locator("#datasette-charts summary").waitFor();
+  const style = await frame.locator("body").evaluate(() => window.datasette.maplibre.style);
+  assert.equal(style.sources.land.data, site.origin + "/vendor/datasette-lite/pyodide/land.geojson");
+  await page.getByText("Show embed HTML").click();
+  const embed = page.locator("#embed");
+  assert.match(await embed.textContent(), /install="datasette-charts datasette-maplibre"/);
+
+  const install = "datasette-charts==0.3a0 ./pyodide/datasette_maplibre-0.1a0-py3-none-any.whl";
+  await page.getByLabel("Plugins", { exact: true }).fill(install);
+  assert.ok((await embed.textContent()).includes(install.replace("./", site.origin + "/vendor/datasette-lite/")));
+  await page.getByRole("button", { name: "Restart demo" }).click();
+  await ready(page, "ds");
+  await assertPlugins(element, { "datasette-charts": "0.3a0", "datasette-maplibre": "0.1a0" });
+  await element.evaluate(el => el.add({ type: "csv", table: "notes", text: "note\nhello" }));
+  const dialog = page.waitForEvent("dialog");
+  const clicked = page.getByRole("button", { name: "Try both" }).click();
+  await (await dialog).dismiss();
+  await clicked;
+  assert.deepEqual(await element.evaluate(el => el.query("select * from notes", { database: "data" })), [{ note: "hello" }]);
+  await page.context().close();
+});
+
 test("the component ignores and preserves the host fragment", async () => {
   const page = await openPage(`${site.origin}/vendor/datasette-lite/index.html#/demo/gardens`);
   await ready(page, "ds");
