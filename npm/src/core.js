@@ -108,6 +108,7 @@ export async function boot({ loadPyodide, indexURL, readUrl, log = () => {}, cha
   await pyodide.runPythonAsync(HANDLE_PY);
   const settings = {
     base_url: baseUrl,
+    stylesheet: options.stylesheet,
     databases,
     imports,
     memory: !!options.memory || (!databases.length && !imports.length),

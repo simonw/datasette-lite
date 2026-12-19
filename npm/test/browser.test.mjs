@@ -71,8 +71,40 @@ const navigationTo = (page, id, pattern) =>
     [id, pattern.source],
   );
 
+// Check both a directly embedded Datasette and the nested cross-origin frame.
+const headingColor = (frame) => frame.locator("h1").first().evaluate(el => getComputedStyle(el).color);
+async function changeStyles(page, id, frame) {
+  await page.waitForFunction(id => document.getElementById(id).path === "/demo/plants", id);
+  assert.equal(await headingColor(frame), "rgb(12, 34, 56)");
+  assert.equal(await frame.locator(".not-footer > header").isVisible(), false);
+  assert.equal(await frame.locator("body > footer").isVisible(), false);
+
+  // The heading must survive a live style update, even inside the CDN frame.
+  const heading = await frame.locator("h1").first().elementHandle();
+  await page.locator("#" + id).evaluate(el => {
+    el.setAttribute("css", 'body { --sample: "</style><meta id=unexpected>"; } h1 { color: rgb(65, 43, 21); }');
+    el.setAttribute("hide", "footer\th1"); // Unknown tokens are not selectors.
+  });
+  await frame.locator(".not-footer > header").waitFor();
+  assert.equal(await heading.isVisible(), true);
+  assert.equal(await headingColor(frame), "rgb(65, 43, 21)");
+  assert.equal(await frame.locator("#unexpected").count(), 0);
+  assert.equal(await frame.locator("body > footer").isVisible(), false);
+}
+
+async function resetStylesAfterNavigation(element, frame) {
+  assert.equal(await headingColor(frame), "rgb(65, 43, 21)");
+  assert.equal(await frame.locator("body > footer").isVisible(), false);
+  await element.evaluate(el => {
+    el.removeAttribute("css");
+    el.removeAttribute("hide");
+  });
+  await frame.locator("body > footer").waitFor();
+  assert.notEqual(await headingColor(frame), "rgb(65, 43, 21)");
+}
+
 test("two elements on a page outside the package directory", async (t) => {
-  const page = await openPage(`${site.origin}/pages/embed.html?install=optional&root=1&s.allow_signed_tokens=on#/untouched`);
+  const page = await openPage(`${site.origin}/pages/embed.html?install=optional&root=1&s.allow_signed_tokens=on&hide=footer&css=h1%7Bdisplay:none%7D#/untouched`);
   await Promise.all([ready(page, "one"), ready(page, "two")]);
   const one = page.frameLocator("#one iframe");
   const two = page.frameLocator("#two iframe");
@@ -96,11 +128,19 @@ test("two elements on a page outside the package directory", async (t) => {
     assert.deepEqual(await page.evaluate(() => document.getElementById("two").query("select body from notes")), [{ body: "from TSV" }]);
   });
 
+  await t.test("hide and css are scoped to one element and ignore the host URL", async () => {
+    await changeStyles(page, "one", one);
+    assert.equal(await two.locator("body > footer").isVisible(), true);
+    assert.equal(await two.locator("h1").first().isVisible(), true);
+    assert.notEqual(await headingColor(two), "rgb(65, 43, 21)");
+  });
+
   await t.test("links, forms and Datasette's own JavaScript work inside the element", async () => {
     let navigated = navigationTo(page, "one", /^\/demo\/gardens\/1$/);
     await one.locator('a[href$="/demo/gardens/1"]').first().click();
     await navigated;
     await one.locator("text=Kitchen plot").first().waitFor();
+    await resetStylesAfterNavigation(page.locator("#one"), one);
 
     // A GET form: the SQL editor (CodeMirror, served from the wheel)
     await page.evaluate(() => document.getElementById("one").navigate("/demo"));
@@ -297,12 +337,14 @@ test("from a CDN with no files on the site: Datasette runs in the package's fram
   await datasette.locator("table.rows-and-columns tbody tr").first().waitFor();
   assert.equal(await datasette.locator("table.rows-and-columns tbody tr").count(), 10);
   assert.equal(await datasette.locator("text=Insert row").count(), 0);
+  await changeStyles(page, "ds", datasette);
 
   // Navigation inside the frame reaches the page as an event
   const navigated = navigationTo(page, "ds", /^\/demo\/gardens\/1$/);
   await datasette.locator('a[href$="/demo/gardens/1"]').first().click();
   await navigated;
   assert.equal(new URL(page.url()).hash, "");
+  await resetStylesAfterNavigation(page.locator("#ds"), datasette);
   // ...and the page can send it somewhere
   const back = navigationTo(page, "ds", /^\/demo$/);
   await page.evaluate(() => document.getElementById("ds").navigate("/demo"));

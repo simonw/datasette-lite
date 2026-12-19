@@ -21,6 +21,16 @@ const NULL_BODY = new Set([101, 204, 205, 304]);
 const SOURCE_TYPES = ["database", "csv", "tsv", "json"];
 const SOURCE_OPTIONS = ["databases", "csv", "tsv", "json"];
 const IMPORT_EXTENSIONS = { csv: "csv", tsv: "tsv", json: "json", ndjson: "json", jsonl: "json" };
+const STYLESHEET = "/-/datasette-lite.css";
+const words = (value) => (value || "").split(/\s+/).filter(Boolean);
+
+function componentCSS({ hide, css }) {
+  const hidden = words(hide);
+  const rules = [css || ""];
+  if (hidden.includes("header")) rules.push("body > .not-footer > header { display: none !important; }");
+  if (hidden.includes("footer")) rules.push("body > footer.ft { display: none !important; }");
+  return rules.join("\n");
+}
 
 function randomSession() {
   const bytes = crypto.getRandomValues(new Uint8Array(6));
@@ -31,10 +41,15 @@ function randomSession() {
 
 function checkOptions(options) {
   const allowed = [
-    ...SOURCE_OPTIONS, "assets", "serviceWorker", "ui", "path", "drop", "memory",
+    ...SOURCE_OPTIONS, "assets", "serviceWorker", "ui", "path", "drop", "memory", "hide", "css",
   ];
   for (const key of Object.keys(options)) {
     if (!allowed.includes(key)) throw new Error(`Unsupported Datasette Lite option: ${key}`);
+  }
+  for (const key of ["hide", "css"]) {
+    if (options[key] != null && typeof options[key] !== "string") {
+      throw new TypeError(`${key} must be a string`);
+    }
   }
 }
 
@@ -126,10 +141,12 @@ export class DatasetteLite extends EventTarget {
     if (!this.assets.pathname.endsWith("/")) this.assets.pathname += "/";
     this.session = randomSession();
     this.ui = !!options.ui;
+    this._appearance = { hide: options.hide, css: options.css };
     this.serviceWorker = new URL(options.serviceWorker || new URL("sw.js", this.assets), document.baseURI);
     // Datasette's base_url. With a UI every URL it generates has to stay
     // inside the service worker's scope: the directory its script is in.
     this.baseUrl = this.ui ? `${new URL("./", this.serviceWorker).pathname}app/${this.session}/` : "/";
+    this._stylesheetPath = this.ui ? this.baseUrl + STYLESHEET.slice(1) : null;
     this.manifest = null;
     this.sources = [];
     this._pending = new Map();
@@ -172,6 +189,7 @@ export class DatasetteLite extends EventTarget {
     if (!this._worker) throw new Error("This Datasette has been stopped");
     const start = this._call("start", [{
       baseUrl: this.baseUrl,
+      stylesheet: this.ui ? STYLESHEET : null,
       ...sources,
       memory: !!options.memory,
     }]);
@@ -223,6 +241,14 @@ export class DatasetteLite extends EventTarget {
   // {done: true} or {error}. sw.js sends {cancel: true} if the page stops
   // reading. Something is always sent: sw.js is waiting for an answer.
   async _relay(request, port, stream) {
+    // Datasette links to this session's stylesheet in the document head.
+    // Serve it before first paint, keeping the CSS out of HTML and URLs.
+    if (new URL(request.url).pathname === this._stylesheetPath) {
+      const response = this._stylesheet(request.method);
+      const body = await response.arrayBuffer();
+      port.postMessage({ status: 200, headers: [...response.headers], body }, [body]);
+      return;
+    }
     let streaming = false;
     let finished = false;
     let callId = null;
@@ -266,6 +292,12 @@ export class DatasetteLite extends EventTarget {
     }
   }
 
+  _stylesheet(method) {
+    return new Response(method === "HEAD" ? null : componentCSS(this._appearance), {
+      headers: { "content-type": "text/css; charset=utf-8", "cache-control": "no-store" },
+    });
+  }
+
   /** The URL that shows a Datasette path, for an iframe. Needs {ui: true}. */
   appUrl(path = "/") {
     if (!this.ui) throw new Error("appUrl() needs the ui option");
@@ -281,6 +313,7 @@ export class DatasetteLite extends EventTarget {
     await this.ready;
     const url = appPath(path, this.baseUrl);
     const request = new Request(url, init);
+    if (url.pathname === this._stylesheetPath) return this._stylesheet(request.method);
     const hasBody = !["GET", "HEAD"].includes(request.method);
     const body = hasBody ? await request.arrayBuffer() : null;
     request.signal.throwIfAborted();
@@ -476,7 +509,8 @@ class FramedDatasette extends EventTarget {
         else call.resolve(data.result);
       }
     };
-    const start = { path: options.path, drop: options.drop, memory: options.memory };
+    const { path, drop, memory, hide, css } = options;
+    const start = { path, drop, memory, hide, css };
     await Promise.all(SOURCE_OPTIONS.map(async (kind) => {
       const type = kind === "databases" ? "database" : kind;
       start[kind] = await Promise.all((options[kind] || []).map((item) => frameSource(item, type, this._life.signal)));
@@ -717,10 +751,8 @@ const TEMPLATE = `
 <div class="drop" part="drop" hidden>Drop to load into Datasette</div>
 `;
 
-const words = (value) => (value || "").split(/\s+/).filter(Boolean);
-
 export class DatasetteLiteElement extends HTMLElement {
-  static observedAttributes = ["path"];
+  static observedAttributes = ["path", "hide", "css"];
 
   constructor() {
     super();
@@ -728,6 +760,7 @@ export class DatasetteLiteElement extends HTMLElement {
     this._frame = this.shadowRoot.querySelector("iframe");
     this._life = null;
     this._path = null;
+    this._styleRevision = 0;
     /** The DatasetteLite instance, once the element is connected */
     this.datasette = null;
     /** Set before the element is connected to use these instead of its attributes */
@@ -826,7 +859,22 @@ export class DatasetteLiteElement extends HTMLElement {
   }
 
   attributeChangedCallback(name, oldValue, value) {
-    if (name === "path" && value && value !== oldValue && this.datasette) {
+    if (value === oldValue || !this.datasette) return;
+    if (name === "hide" || name === "css") {
+      if (this.mode === "frame") {
+        this.datasette._call("appearance", [name, value]).catch(error => {
+          if (this.datasette) this._emit("error", error);
+        });
+        return;
+      }
+      this.datasette._appearance[name] = value;
+      // Refresh only the stylesheet. Keep the active page, filters and worker.
+      const url = this.datasette.appUrl(STYLESHEET);
+      const doc = this._frame.contentDocument;
+      const link = doc && Array.from(doc.querySelectorAll('link[rel="stylesheet"]'))
+        .find(link => link.href.split("?")[0] === url);
+      if (link) link.href = url + "?" + ++this._styleRevision;
+    } else if (name === "path" && value) {
       this.ready.then(() => {
         if (value === this.getAttribute("path") && value !== this.path) this.navigate(value);
       }).catch(() => {});
@@ -848,6 +896,8 @@ export class DatasetteLiteElement extends HTMLElement {
       assets: this.getAttribute("assets") || undefined,
       serviceWorker: this.getAttribute("service-worker") || undefined,
       path: this.getAttribute("path"),
+      hide: this.getAttribute("hide"),
+      css: this.getAttribute("css"),
     };
     for (const script of this.querySelectorAll(":scope > script")) {
       const type = script.type.toLowerCase();

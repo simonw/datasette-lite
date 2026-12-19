@@ -47,6 +47,10 @@ export interface DatasetteLiteOptions {
   /** A same-origin script importing sw.js when the package is on a CDN. */
   serviceWorker?: string | URL;
   path?: string;
+  /** Space-separated parts of Datasette to hide: header, footer. */
+  hide?: string;
+  /** Trusted stylesheet for the Datasette document inside the frame. */
+  css?: string;
   drop?: boolean;
 }
 

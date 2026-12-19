@@ -168,7 +168,13 @@ async def start(settings_json, log):
     # Datasette 0.x does not recognize this setting.
     if "allow_signed_tokens" in DEFAULT_SETTINGS:
         ds_settings["allow_signed_tokens"] = False
-    ds = Datasette(names, settings=ds_settings, memory=settings["memory"])
+    kwargs = {}
+    if settings.get("stylesheet"):
+        # Datasette 0.x reads extra_css_urls from metadata, 1.x from config.
+        import inspect
+        key = "config" if "config" in inspect.signature(Datasette.__init__).parameters else "metadata"
+        kwargs[key] = {"extra_css_urls": [settings["stylesheet"]]}
+    ds = Datasette(names, settings=ds_settings, memory=settings["memory"], **kwargs)
     # Apply to connections opened by Datasette and its plugins as well as
     # to the temporary connections used for import and export.
     prepare_connection = ds._prepare_connection

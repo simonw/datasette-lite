@@ -6,7 +6,8 @@
 <script type="module" src="/vendor/datasette-lite/datasette-lite.js"></script>
 </head>
 <body>
-<datasette-lite id="one" src="/vendor/datasette-lite/demo.db" path="/demo/plants"></datasette-lite>
+<datasette-lite id="one" src="/vendor/datasette-lite/demo.db" path="/demo/plants"
+  hide="header footer" css="h1 { color: rgb(12, 34, 56); }"></datasette-lite>
 
 <datasette-lite id="two" path="/data">
   <script type="text/tab-separated-values" data-table="notes">
