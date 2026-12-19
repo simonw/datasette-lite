@@ -242,6 +242,41 @@ test("two elements on a page outside the package directory", async (t) => {
   await page.context().close();
 });
 
+test("the demo previews hide and css and generates reusable HTML", async () => {
+  const page = await openPage(`${site.origin}/vendor/datasette-lite/index.html`);
+  const frame = page.frameLocator("#ds iframe");
+  const header = frame.locator(".not-footer > header");
+  const footer = frame.locator("body > footer");
+  await header.waitFor();
+  await page.getByLabel("Hide header").check();
+  await header.waitFor({ state: "hidden" });
+  assert.equal(await footer.isVisible(), true);
+  await page.getByLabel("Hide footer").check();
+  await footer.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Try example" }).click();
+  const css = page.getByLabel("Custom CSS");
+  assert.match(await css.inputValue(), /h1/);
+  const custom = 'h1 { color: navy; font-family: "Georgia"; }';
+  await css.fill(custom);
+  await page.getByText("Show embed HTML").click();
+  const attributes = await page.locator("#embed").evaluate(pre => {
+    const doc = new DOMParser().parseFromString(pre.textContent, "text/html");
+    const el = doc.querySelector("datasette-lite");
+    return [el.getAttribute("hide"), el.getAttribute("css")];
+  });
+  assert.deepEqual(attributes, ["header footer", custom]);
+  await frame.locator('a[href$="/demo/gardens/1"]').first().click();
+  await page.waitForFunction(() => document.querySelector("#ds").path === "/demo/gardens/1");
+  assert.equal(await headingColor(frame), "rgb(0, 0, 128)");
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
+  await header.waitFor();
+  await footer.waitFor();
+  assert.equal(await css.inputValue(), "");
+  assert.notEqual(await headingColor(frame), "rgb(0, 0, 128)");
+  assert.equal(await page.locator("#path").textContent(), "/demo/gardens/1");
+  await page.context().close();
+});
+
 test("the component ignores and preserves the host fragment", async () => {
   const page = await openPage(`${site.origin}/vendor/datasette-lite/index.html#/demo/gardens`);
   await ready(page, "ds");

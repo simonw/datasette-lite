@@ -15,7 +15,7 @@ npm run build
 uv run python -m http.server --bind 127.0.0.1 --directory dist 8001
 ```
 
-Open [the demo](http://127.0.0.1:8001/). It includes a sample SQLite database, inline CSV, a SQL query panel and file drops. The first build downloads packages. Once built, everything the demo needs is in `dist/`.
+Open [the demo](http://127.0.0.1:8001/). It includes a sample SQLite database, inline CSV, a SQL query panel and file drops. Use **Appearance** to hide the header and footer or preview your own CSS. **Show embed HTML** gives you the markup to embed the sample database with those styles. The first build downloads packages. Once built, everything the demo needs is in `dist/`.
 
 Serve the directory from HTTPS or a local development server, including at a subdirectory. Opening `index.html` via `file://` cannot register the service worker. Serve `.html` as HTML, `.js` and `.mjs` as JavaScript and `.wasm` as `application/wasm`. Keep the directory layout intact.
 
@@ -73,6 +73,8 @@ Each element has its own Python worker, data and Datasette session. The element 
 | `src` | One or more SQLite database URLs. The database name defaults to the file name without its extension. |
 | `csv`, `tsv`, `json` | Import tables into the `data` database. JSON accepts arrays of objects, newline-delimited records, keyed objects and a nested list of records. |
 | `path` | Initial Datasette path, including any query and fragment. Change this attribute to navigate after startup. |
+| `hide` | Space-separated list of parts to hide. Accepts `header`, `footer` or both. Unknown names are ignored. |
+| `css` | Custom stylesheet for the Datasette pages inside this component. |
 | `drop` | Allow the user to drop local files on Datasette. |
 | `memory` | Include Datasette's in-memory database. This is the default with no data sources. |
 | `autoheight` | Resize to fit the document in same-origin mode. |
@@ -92,7 +94,28 @@ spider,8
 </datasette-lite>
 ```
 
-For programmatic configuration, assign `element.options` **before connecting** the element. These options replace the startup attributes and inline data. See [the TypeScript definitions](https://github.com/simonw/datasette-lite/blob/main/npm/src/datasette-lite.d.ts) for the full browser API.
+### Styling Datasette
+
+```html
+<datasette-lite src="demo.db" path="/demo/plants"
+  hide="header footer"
+  css="body { background: #edf8ee; } h1 { color: #16643b; }">
+</datasette-lite>
+```
+
+The header includes the breadcrumbs and application menu. The page title, filters and table tools stay visible. Both attributes apply across navigation, including when the package runs in a cross-origin frame. Change or remove either attribute to update the current page without restarting Datasette.
+
+```js
+const lite = document.querySelector("datasette-lite");
+lite.setAttribute("hide", "footer");
+lite.removeAttribute("css");
+```
+
+Only use CSS you trust. Stylesheets can load external resources such as fonts and images. The component leaves the surrounding page and other instances alone and never reads styles from the host URL.
+
+### Programmatic configuration
+
+Assign `element.options` **before connecting** the element. These options replace the startup attributes and inline data. See [the TypeScript definitions](https://github.com/simonw/datasette-lite/blob/main/npm/src/datasette-lite.d.ts) for the full browser API.
 
 ```js
 import "datasette-lite";
@@ -113,7 +136,7 @@ const rows = await element.query("select name from animals where legs = :n", {
 console.log(rows);
 ```
 
-Startup options `databases`, `csv`, `tsv` and `json` are arrays of URL strings, files, blobs or objects with `url`, `file` or `data` (bytes). Table imports also accept `text`. Use `name` to name a SQLite database and `table` and `database` to name an import destination. For delimited text, `textOnly: true` preserves values such as leading zeroes and `delimiter` selects comma, semicolon or tab. The deployment options are `assets` and `serviceWorker`. Only `path` is observed as a live attribute.
+Startup options `databases`, `csv`, `tsv` and `json` are arrays of URL strings, files, blobs or objects with `url`, `file` or `data` (bytes). Table imports also accept `text`. Use `name` to name a SQLite database and `table` and `database` to name an import destination. For delimited text, `textOnly: true` preserves values such as leading zeroes and `delimiter` selects comma, semicolon or tab. The deployment options are `assets` and `serviceWorker`. The `path`, `hide` and `css` options accept strings and can also be changed using live attributes.
 
 ### Methods and events
 

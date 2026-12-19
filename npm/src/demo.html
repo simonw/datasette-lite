@@ -43,20 +43,24 @@ code, pre, textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 22rem;
-  gap: 1.25rem;
+  grid-template-areas: "demo appearance" "demo tools";
+  gap: 1rem 1.25rem;
   align-items: start;
 }
+datasette-lite { grid-area: demo; height: 100%; min-height: 40rem; border-radius: 6px; }
+#appearance { grid-area: appearance; }
+.tools { grid-area: tools; }
 @media (max-width: 60rem) {
-  .layout { grid-template-columns: minmax(0, 1fr); }
+  .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "appearance" "demo" "tools"; }
+  datasette-lite { height: 40rem; }
 }
-datasette-lite { height: 40rem; border-radius: 6px; }
 .panel {
-  margin-bottom: 1rem;
   padding: 0.9rem;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--paper);
 }
+.panel + .panel { margin-top: 1rem; }
 .panel p { font-size: 0.875rem; color: var(--quiet); }
 textarea {
   display: block;
@@ -80,6 +84,17 @@ button {
 }
 button:hover, button:focus-visible { border-color: #1a56db; background: #e8effd; }
 button:disabled { opacity: 0.5; cursor: default; }
+#appearance { font-size: 0.9rem; }
+#appearance h2 { margin: 0; }
+.between, .checks { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem 1rem; }
+.between { justify-content: space-between; }
+.checks { margin: 0.5rem 0 0.7rem; }
+.checks label, summary { cursor: pointer; }
+.checks input { margin: 0 0.3rem 0 0; vertical-align: middle; accent-color: var(--blue); }
+#appearance button { margin: 0; padding: 0.15rem 0.5rem; }
+#css { min-height: 4.75rem; margin-top: 0.35rem; line-height: 1.4; }
+details { margin-top: 0.6rem; color: var(--blue); }
+details pre { color: var(--ink); }
 pre {
   max-height: 14rem;
   margin: 0.6rem 0 0 0;
@@ -106,6 +121,25 @@ pre {
   </ul>
 
   <div class="layout">
+    <section class="panel" id="appearance">
+      <div class="between">
+        <h2>Appearance</h2>
+        <button id="reset-style" disabled>Reset</button>
+      </div>
+      <div class="checks">
+        <label><input type="checkbox" id="hide-header">Hide header</label>
+        <label><input type="checkbox" id="hide-footer">Hide footer</label>
+      </div>
+      <div class="between">
+        <label for="css">Custom CSS</label>
+        <button id="example-style">Try example</button>
+      </div>
+      <textarea id="css" rows="3" spellcheck="false" placeholder="h1 { color: teal; }"></textarea>
+      <details>
+        <summary>Show embed HTML</summary>
+        <pre id="embed"></pre>
+      </details>
+    </section>
     <datasette-lite id="ds" src="demo.db" path="/demo/plants" drop>
       <script type="text/csv" data-table="harvests">
 plant,picked,grams
@@ -116,7 +150,7 @@ Rhubarb,2024-05-11,900
       </script>
     </datasette-lite>
 
-    <div>
+    <div class="tools">
       <div class="panel">
         <h2>Query it from the page</h2>
         <p><code>await element.query(sql)</code> goes straight to Datasette's JSON API inside the worker.</p>
@@ -149,6 +183,38 @@ import "./datasette-lite.js";
 const started = performance.now();
 const element = document.getElementById("ds");
 const $ = (id) => document.getElementById(id);
+
+function updateAppearance() {
+  const hide = ["header", "footer"].filter(name => $("hide-" + name).checked).join(" ");
+  const css = $("css").value;
+  for (const [name, value] of Object.entries({ hide, css })) {
+    if (value) element.setAttribute(name, value);
+    else element.removeAttribute(name);
+  }
+  $("reset-style").disabled = !hide && !css;
+
+  // Serialize the attributes as HTML, including any quotes in the CSS.
+  const example = element.cloneNode(false);
+  example.removeAttribute("id");
+  example.setAttribute("src", new URL("./demo.db", document.baseURI).href);
+  const script = document.createElement("script");
+  script.type = "module";
+  script.src = new URL("./datasette-lite.js", document.baseURI).href;
+  $("embed").textContent = script.outerHTML + "\n" + example.outerHTML;
+}
+$("appearance").addEventListener("input", updateAppearance);
+$("example-style").addEventListener("click", () => {
+  $("css").value = `body { background: #edf8ee; }
+h1 { color: #16643b; }
+td { font-family: monospace; }`;
+  updateAppearance();
+});
+$("reset-style").addEventListener("click", () => {
+  $("hide-header").checked = $("hide-footer").checked = false;
+  $("css").value = "";
+  updateAppearance();
+});
+updateAppearance();
 
 // Count anything fetched from another host - there should never be any
 let external = 0;
