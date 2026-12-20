@@ -3,6 +3,9 @@ name: Deploy GitHub Pages
 on:
   push:
     branches: [main]
+  workflow_run:
+    workflows: ["Publish to npm"]
+    types: [completed]
   pull_request:
     paths: [.github/workflows/pages.yml]
   workflow_dispatch:
@@ -12,6 +15,7 @@ permissions:
 
 jobs:
   build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -28,11 +32,19 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - name: Pin embed examples to the newest release, including prereleases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName')
+          [[ "$tag" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]
+          echo "DATASETTE_LITE_UNPKG_VERSION=${tag#v}" >> "$GITHUB_ENV"
       - name: Build the web component and demo
         working-directory: npm
         run: |
           npm ci
           npm run build
+          grep -Fq "$DATASETTE_LITE_UNPKG_VERSION" dist/demo/embed.js
       - name: Add the demo at /npm/
         run: |
           cp -R _site public

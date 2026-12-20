@@ -91,14 +91,16 @@ async function writeDemo(dist) {
   const entry = require.resolve("@observablehq/inspector");
   const inspector = path.dirname(entry);
   const isoformat = path.dirname(createRequire(entry).resolve("isoformat"));
+  // Pages supplies the newest release tag. Local checkouts have an unpublished
+  // prototype version, and published packages always refer to themselves.
+  const unpkgVersion = npm.private ? process.env.DATASETTE_LITE_UNPKG_VERSION || "latest" : npm.version;
   await build({
     entryPoints: {
       repl: path.join(ROOT, "src/repl.js"),
       embed: path.join(ROOT, "src/embed.js"),
       inspector: path.join(inspector, "style.css"),
     },
-    // The repository's private prototype version isn't published on UNPKG.
-    define: { __UNPKG_VERSION__: JSON.stringify(npm.private ? "0.1.0-alpha.2" : npm.version) },
+    define: { __UNPKG_VERSION__: JSON.stringify(unpkgVersion) },
     bundle: true, format: "esm", outdir,
   });
   for (const [name, dir] of Object.entries({ inspector, isoformat })) {
