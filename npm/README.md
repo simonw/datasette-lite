@@ -13,7 +13,7 @@ Paste these two lines into a page served over HTTPS or localhost to explore 3,02
 
 Try the `primary_fur_color` facet. To use your own CSV, change `csv` to its URL and set `path` to `/data/` followed by the filename without `.csv`. Omit `path` to start on the Datasette home page.
 
-The embedding page fetches the CSV and sends it to the package's `frame.html` through a private `MessageChannel`. The frame registers its own service worker on UNPKG. UNPKG receives the asset requests and its code can access the data. There is no Datasette-operated relay or fallback. For control over the code and its origin, [self-host the package](#embed-datasette-lite-in-another-page).
+Your page fetches the CSV directly. The component runs in a frame hosted on UNPKG, so code from UNPKG can read the data. For control over the code and its origin, [self-host the package](#embed-on-your-own-site).
 
 ### If your browser blocks third-party service workers
 
