@@ -1,5 +1,5 @@
-// Runs the built package in Chromium with every request that is not to the
-// local test server blocked - and fails if anything tried.
+// Run locally, stubbing the optional MapLibre style and rejecting all other
+// requests to external hosts.
 //
 // Optionally set BROWSER=firefox or BROWSER=webkit to exercise another engine.
 import assert from "node:assert/strict";
@@ -19,6 +19,15 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 
 let browser, site, cdn;
 const external = [];
+const mapStyle = "https://tiles.openfreemap.org/styles/liberty";
+
+// Exercise the plugin's real style selection without relying on a tile server.
+async function stubMapStyle(page) {
+  await page.route(mapStyle, route => route.fulfill({
+    headers: { "access-control-allow-origin": "*" },
+    json: { version: 8, sources: {}, layers: [] },
+  }));
+}
 
 before(async () => {
   // A site with no CORS headers, and a "CDN" that sends them. localhost and
@@ -117,6 +126,7 @@ async function resetStylesAfterNavigation(element, frame) {
 
 test("two elements on a page outside the package directory", async (t) => {
   const page = await openPage(`${site.origin}/pages/embed.html?install=datasette-charts&root=1&s.allow_signed_tokens=on&hide=footer&css=h1%7Bdisplay:none%7D#/untouched`);
+  await stubMapStyle(page);
   await Promise.all([ready(page, "one"), ready(page, "two")]);
   const one = page.frameLocator("#one iframe");
   const two = page.frameLocator("#two iframe");
@@ -543,6 +553,7 @@ test("the demo console supports explicit await and interacts with the live eleme
 
 test("the demo runs both plugins and accepts a locked wheel URL and a pin", async () => {
   const page = await openPage(`${site.origin}/vendor/datasette-lite/index.html`);
+  await stubMapStyle(page);
   const element = page.locator("#ds");
   await page.getByRole("button", { name: "Try both" }).click();
   await ready(page, "ds");
@@ -550,7 +561,7 @@ test("the demo runs both plugins and accepts a locked wheel URL and a pin", asyn
   const frame = page.frameLocator("#ds iframe");
   await frame.locator("#datasette-charts summary").waitFor();
   const style = await frame.locator("body").evaluate(() => window.datasette.maplibre.style);
-  assert.equal(style.sources.land.data, site.origin + "/vendor/datasette-lite/pyodide/land.geojson");
+  assert.equal(style, mapStyle);
   const embed = page.locator("#embed");
   assert.match(await embed.textContent(), /install="datasette-charts datasette-maplibre"/);
 
@@ -834,6 +845,6 @@ test("responses are streamed: through the service worker, and from element.fetch
   await page.context().close();
 });
 
-test("nothing was requested from another host", () => {
+test("no unexpected requests to other hosts", () => {
   assert.deepEqual(external, []);
 });

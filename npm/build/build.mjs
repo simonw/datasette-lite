@@ -186,15 +186,6 @@ async function assemble(dist) {
   await writeJSON(path.join(dist, LOCK), lock);
   resolver.FS.mkdirTree("/bundle");
   resolver.FS.mount(resolver.FS.filesystems.NODEFS, { root: pyDir }, "/bundle");
-  if (optionalPlugins["datasette-maplibre"]) {
-    // Reuse the public domain land outlines in the locked Charts wheel.
-    // MapLibre can then draw its basemap without contacting a tile server.
-    const charts = lock.optionalPlugins["datasette-charts"]?.[0];
-    if (!charts) throw new Error("The offline MapLibre basemap needs a locked Charts wheel");
-    resolver.FS.writeFile("/charts.whl", await loadWheel(charts, CACHE));
-    resolver.globals.set("charts_wheel", "/charts.whl");
-    resolver.runPython(await fs.readFile(new URL("./land.py", import.meta.url), "utf8"));
-  }
   resolver.globals.set("archive_json", JSON.stringify({
     out: "/bundle/" + ARCHIVE,
     wheels: entries.map(([, wheel]) => ({ path: "/bundle/" + wheel.file, dynlib: !!wheel.dynlib })),

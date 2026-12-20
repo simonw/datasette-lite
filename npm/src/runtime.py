@@ -169,31 +169,11 @@ async def start(settings_json, log):
     if "allow_signed_tokens" in DEFAULT_SETTINGS:
         ds_settings["allow_signed_tokens"] = False
     kwargs = {}
-    config = {}
     if settings.get("stylesheet"):
-        config["extra_css_urls"] = [settings["stylesheet"]]
-    if settings.get("land_url"):
-        # The optional MapLibre wheel would otherwise request OpenFreeMap
-        # tiles, fonts and styles as soon as a table has coordinates.
-        config["plugins"] = {
-            "datasette-maplibre": {
-                "style": {
-                    "version": 8,
-                    "sources": {
-                        "land": {"type": "geojson", "data": settings["land_url"], "attribution": "Natural Earth"}
-                    },
-                    "layers": [
-                        {"id": "water", "type": "background", "paint": {"background-color": "#c9e5f5"}},
-                        {"id": "land", "type": "fill", "source": "land", "paint": {"fill-color": "#f2f1e6"}},
-                    ],
-                }
-            }
-        }
-    if config:
         # Datasette 0.x reads extra_css_urls from metadata, 1.x from config.
         import inspect
         key = "config" if "config" in inspect.signature(Datasette.__init__).parameters else "metadata"
-        kwargs[key] = config
+        kwargs[key] = {"extra_css_urls": [settings["stylesheet"]]}
     ds = Datasette(names, settings=ds_settings, memory=settings["memory"], **kwargs)
     # Apply to connections opened by Datasette and its plugins as well as
     # to the temporary connections used for import and export.
@@ -206,26 +186,9 @@ async def start(settings_json, log):
     app = ds.app()
     if _base_url != "/":
         app = datasette_base_url_fixes(app, _base_url)
-    if settings.get("land_url"):
-        app = restrict_popup_images(app)
     bridge = ASGIBridge(app)
     await bridge.startup()
     database_changes()  # Establish data_version baselines after startup.
-
-
-def restrict_popup_images(app):
-    # The map plugin can display an image URL supplied by a row's popup.
-    async def wrapped(scope, receive, send):
-        async def with_policy(message):
-            if message["type"] == "http.response.start":
-                message.setdefault("headers", []).append(
-                    (b"content-security-policy", b"img-src 'self' data: blob:")
-                )
-            await send(message)
-
-        await app(scope, receive, with_policy)
-
-    return wrapped
 
 
 async def add(item_json):

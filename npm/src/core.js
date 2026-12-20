@@ -112,8 +112,6 @@ export async function boot({ loadPyodide, indexURL, readUrl, log = () => {}, cha
   const settings = {
     base_url: baseUrl,
     stylesheet: options.stylesheet,
-    land_url: manifest.optionalPlugins?.["datasette-maplibre"] && manifest.plugins.includes("datasette-maplibre")
-      ? indexURL + "land.geojson" : null,
     databases,
     imports,
     memory: !!options.memory || (!databases.length && !imports.length),

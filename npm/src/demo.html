@@ -182,7 +182,7 @@ button:disabled { opacity: 0.5; cursor: default; }
     <li>Datasette <b id="fact-datasette">…</b></li>
     <li>Python <b id="fact-python">…</b></li>
     <li>Started in <b id="fact-time">…</b></li>
-    <li>Requests to other hosts: <b id="fact-external">0</b></li>
+    <li title="Counts page and preview resources. Requests inside workers are not included.">Requests to other hosts: <b id="fact-external">0</b></li>
   </ul>
 
   <div class="layout">
@@ -505,15 +505,23 @@ function trackImports(instance) {
   };
 }
 
-// Count resources loaded from other hosts by the demo page.
+// MapLibre loads the basemap inside the preview, which has its own timeline.
 let external = 0;
-new PerformanceObserver((list) => {
-  for (const entry of list.getEntries()) {
-    if (new URL(entry.name, location.href).origin != location.origin) {
-      $("fact-external").textContent = ++external;
+function observeResources(win) {
+  new win.PerformanceObserver(list => {
+    for (const entry of list.getEntries()) {
+      const url = new URL(entry.name, win.location.href);
+      if (/^https?:$/.test(url.protocol) && url.origin !== location.origin) {
+        $("fact-external").textContent = ++external;
+      }
     }
-  }
-}).observe({ type: "resource", buffered: true });
+  }).observe({ type: "resource", buffered: true });
+}
+observeResources(window);
+const frame = element.shadowRoot.querySelector("iframe");
+frame.addEventListener("load", () => {
+  if (frame.contentDocument) observeResources(frame.contentWindow);
+});
 
 element.addEventListener("datasette-ready", (event) => {
   trackImports(element.datasette);

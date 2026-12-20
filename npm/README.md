@@ -126,8 +126,6 @@ Use `==` to select an exact version. The following two examples work from the de
 
 Relative URLs resolve against the embedding page, including when the component runs in a CDN frame. The fixed build accepts the bundled wheel URL or its exact source URL from `manifest.json` and uses the local copy in either case. A matching filename on an unrelated host is insufficient. Repeated names load once. Unsupported plugins, unavailable pins and conflicting versions reject `ready` and emit `datasette-error` on the element. The component ignores `?install=` on the host page.
 
-The optional MapLibre plugin uses local Natural Earth coastlines from the world-atlas data bundled with Charts. It displays your data without fetching street tiles or fonts. In this mode the embedded pages block off-site images, including images specified by popup data.
-
 ### Playground builds
 
 For other compatible PyPI plugins and direct wheel URLs, build a Playground on a separate origin. Plugins can execute Python and JavaScript and read data in that environment. Use trusted plugins and public data. Keep untrusted input out of `install`.

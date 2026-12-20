@@ -57,7 +57,7 @@ test("installed CLI builds a static site with plugin assets and API from a locke
   const { stdout } = await run("npm", ["pack", "--json", "--pack-destination", cwd], { cwd: root });
   const [{ filename, files }] = JSON.parse(stdout);
   assert(files.some((item) => item.path === "dist/LICENSE"));
-  assert(files.some((item) => item.path === "dist/pyodide/land.geojson"));
+  assert(!files.some((item) => ["build/land.py", "dist/pyodide/land.geojson", "dist/pyodide/land-license.txt"].includes(item.path)));
   assert(!files.some((item) => item.path === "dist/online.js"));
   assert(!files.some((item) => /playground|micropip|__pycache__|\/edit\/|\/node\.js$/.test(item.path)));
   await fs.writeFile(path.join(cwd, "package.json"), '{"private": true}');
