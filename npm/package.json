@@ -43,7 +43,7 @@
   "devDependencies": {
     "@observablehq/inspector": "5.0.1",
     "esbuild": "0.28.2",
-    "playwright": "1.55.0",
+    "playwright": "1.55.1",
     "pyodide": "314.0.8"
   }
 }
