@@ -540,7 +540,8 @@ test("the demo console supports explicit await and interacts with the live eleme
   assert.equal(await execute("await _"), "42");
   assert.match(await execute('await Promise.reject(new Error("oops"))'), /Error: oops/);
   assert.match(await execute("let ="), /SyntaxError/);
-  assert.equal(await execute("ds === element"), "true");
+  assert.equal(await page.locator("#repl pre code").textContent(), "const ds = document.querySelector('datasette-lite')");
+  assert.equal(await execute("ds === element && ds === document.querySelector('datasette-lite')"), "true");
   const navigated = navigationTo(page, "ds", /^\/demo\/gardens$/);
   await execute('ds.navigate("/demo/gardens")');
   await navigated;

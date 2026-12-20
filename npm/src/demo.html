@@ -150,6 +150,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 #repl { margin-top: 1rem; }
 #repl h2, #repl button { margin: 0; }
 #repl p { margin: 0.4rem 0; }
+#repl pre { margin: 0.6rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 #repl-output {
   position: relative;
   max-height: 21rem;
@@ -258,7 +259,8 @@ Rhubarb,2024-05-11,900
           <h2><label for="repl-input">JavaScript REPL</label></h2>
           <button id="repl-clear" disabled>Clear</button>
         </div>
-        <p><code>ds</code> is the live <code>&lt;datasette-lite&gt;</code> element. Try <code>ds.path</code> or <code id="repl-navigate">ds.navigate("/demo/gardens")</code>. Use <code>await</code> for promises and <code>_</code> for the last result.</p>
+        <pre><code>const ds = document.querySelector('datasette-lite')</code></pre>
+        <p>Try <code>ds.path</code> or <code id="repl-navigate">ds.navigate("/demo/gardens")</code>. Use <code>await</code> for promises and <code>_</code> for the last result.</p>
         <div id="repl-output" role="log" aria-label="JavaScript results"></div>
         <textarea id="repl-input" rows="2" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off">await ds.query("select name, city from gardens order by id", { database: "demo" })</textarea>
         <div class="between actions">
