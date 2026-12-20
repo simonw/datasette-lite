@@ -368,6 +368,8 @@ test("sample database and editable inline CSV can be enabled independently", asy
   assert.equal(await csv.isChecked(), true);
   await demo.uncheck();
   await path("/data/harvests");
+  const example = page.locator("#repl-input");
+  assert.equal(await example.inputValue(), `await ds.query('select * from "harvests"', { database: "data" })`);
   assert.doesNotMatch(await embed.textContent(), /demo\.db|<datasette-lite[^>]* src=/);
   assert.match(await embed.textContent(), /data-table="harvests"/);
   await page.getByLabel("Table name").fill("city list");
@@ -377,6 +379,11 @@ test("sample database and editable inline CSV can be enabled independently", asy
   await page.getByRole("button", {name: "Apply CSV"}).click();
   await path("/data/city+list");
   assert.deepEqual(await page.locator("#ds").evaluate(el => el.query('select pop from "city list" where name = \'Paris\'')), [{pop: 22}]);
+  await page.getByLabel("Table name").fill("today's cities");
+  await page.getByRole("button", { name: "Apply CSV" }).click();
+  await path("/data/today~27s+cities");
+  await page.getByRole("button", { name: "Run JavaScript" }).click();
+  await page.locator("#repl-output").getByText("London", { exact: false }).first().waitFor();
   await csv.uncheck();
   await path("/");
   assert.doesNotMatch(await embed.textContent(), /text\/csv|demo\.db|Paris/);
@@ -385,7 +392,7 @@ test("sample database and editable inline CSV can be enabled independently", asy
   assert.match(await embed.textContent(), /dist\/demo\.db/);
   assert.doesNotMatch(await embed.textContent(), /text\/csv/);
   await csv.check();
-  await path("/data/city+list");
+  await path("/data/today~27s+cities");
   assert.match(await embed.textContent(), /Paris,22/);
   await page.context().close();
 });

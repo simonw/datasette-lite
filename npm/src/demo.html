@@ -393,7 +393,8 @@ function updateExamples() {
   if (!useDemo) {
     if (first) {
       const sql = 'select * from "' + first.replaceAll('"', '""') + '"';
-      query = "await ds.query(" + JSON.stringify(sql) + ', { database: "data" })';
+      const quoted = sql.replaceAll("\\", "\\\\").replaceAll("'", "\\'");
+      query = `await ds.query('${quoted}', { database: "data" })`;
     } else {
       query = 'await (await ds.fetch("/-/databases.json")).json()';
     }
