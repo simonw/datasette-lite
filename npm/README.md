@@ -248,7 +248,7 @@ node bin/datasette-lite.js build --lock .cache/charts/datasette-lite.lock.json -
 node bin/datasette-lite.js info
 ```
 
-`build` defaults to `dist/` and the checked-in `build/default.lock.json`. The default build with Datasette 1.0a48 and Pyodide 314.0.8 takes about 17 MiB on disk or 10 MiB with gzip. The output includes `manifest.json` with versions and `datasette-lite.lock.json` with dependency sources and SHA-256 hashes. The builder packs the base packages into one archive and keeps the optional wheels separate. It boots Datasette with network fetching disabled, runs a query, renders a table and reports raw and compressed sizes. `info` describes the package's own `dist/`.
+`build` defaults to `dist/` and the checked-in `build/default.lock.json`. The default build with Datasette 1.0a49 and Pyodide 314.0.8 takes about 17 MiB on disk or 10 MiB with gzip. The output includes `manifest.json` with versions and `datasette-lite.lock.json` with dependency sources and SHA-256 hashes. The builder packs the base packages into one archive and keeps the optional wheels separate. It boots Datasette with network fetching disabled, runs a query, renders a table and reports raw and compressed sizes. `info` describes the package's own `dist/`.
 
 | Build flag | Effect |
 | --- | --- |

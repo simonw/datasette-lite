@@ -66,10 +66,10 @@
       "url": "https://files.pythonhosted.org/packages/2c/1a/aff8bb287a4b1400f69e09a53bd65de96aa5cee5691925b38731c67fc695/click_default_group-1.2.4-py2.py3-none-any.whl"
     },
     "datasette": {
-      "version": "1.0a48",
-      "file": "datasette-1.0a48-py3-none-any.whl",
-      "sha256": "e1d7f8bda9eecedc2b2b1a78e9c9443ce43af60338fd6ee31698a6e9306ef724",
-      "url": "https://files.pythonhosted.org/packages/3c/d4/73058b6d5390d32cd48a097372cf78d2adc635887e6aec200c9429ee9790/datasette-1.0a48-py3-none-any.whl"
+      "version": "1.0a49",
+      "file": "datasette-1.0a49-py3-none-any.whl",
+      "sha256": "03dddca81ebb912b9db8ee0f77d05f813886638a9be1efd085a70687f334fb70",
+      "url": "https://files.pythonhosted.org/packages/a4/1a/242f0690fdbce4ecef309f70e6d366a499e507d71fcf99d3074b376632c0/datasette-1.0a49-py3-none-any.whl"
     },
     "httpx2": {
       "version": "2.18.1",
