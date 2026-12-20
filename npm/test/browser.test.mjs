@@ -391,73 +391,62 @@ test("sample database and editable inline CSV can be enabled independently", asy
 });
 
 
-test("the demo accepts files in the sidebar and on Datasette, embedding small text files only", async () => {
-  const page = await openPage(`${site.origin}/vendor/datasette-lite/index.html`);
+test("the demo imports CSV and JSON URLs and keeps the preview and embed in sync", async () => {
+  const page = await openPage(site.origin + "/vendor/datasette-lite/index.html");
   await ready(page, "ds");
-  const files = await page.locator("#files").boundingBox();
-  assert.ok(files.y < (await page.locator("#appearance").boundingBox()).y);
-  const picker = page.locator("#file");
-  const note = page.locator("#file-note");
-  const snippet = () => page.locator("#embed").evaluate(pre => {
+  const ds = page.locator("#ds");
+  const input = page.getByLabel("CSV or JSON URL");
+  const type = page.locator("#url-type");
+  const add = page.getByRole("button", { name: "Add URL" });
+  const embed = page.locator("#embed");
+  const attributes = () => embed.evaluate(pre => {
     const doc = new DOMParser().parseFromString(pre.textContent, "text/html");
     const el = doc.querySelector("datasette-lite");
-    return {
-      attributes: Object.fromEntries(Array.from(el.attributes, a => [a.name, a.value])),
-      tables: Object.fromEntries(Array.from(el.querySelectorAll(":scope > script[data-table]"),
-        script => [script.dataset.table, [script.type, script.textContent.trim()]])),
-    };
+    return Object.fromEntries(Array.from(el.attributes, a => [a.name, a.value]));
   });
-  const drop = (selector, name, text) => page.locator(selector).evaluate((target, { name, text }) => {
-    const dataTransfer = new DataTransfer();
-    dataTransfer.items.add(new File([text], name));
-    target.dispatchEvent(new DragEvent("drop", { dataTransfer, cancelable: true, bubbles: true }));
-  }, { name, text });
-  const rain = "day,mm\nMonday,25";
-  const birds = '[{"name":"Jay & Finch"}]';
-  await Promise.all([navigationTo(page, "ds", /^\/data\/rain$/), drop("#drop-zone", "rain.csv", rain)]);
-  assert.equal((await snippet()).attributes.path, "/data/rain");
-  await Promise.all([navigationTo(page, "ds", /^\/data\/birds$/), drop("#ds", "birds.json", birds)]);
+  const query = sql => ds.evaluate((el, sql) => el.query(sql, { database: "data" }), sql);
+  const csv = cdn.origin + "/pages/animals.csv?a=1&b=2";
+  const json = cdn.origin + "/pages/places.json";
+  assert.equal(await page.locator('input[type="file"], #drop-zone, #ds[drop]').count(), 0);
+  await input.fill(csv);
+  assert.equal(await type.inputValue(), "csv");
+  await add.click();
+  await page.waitForFunction(() => document.querySelector("#ds").path === "/data/animals");
+  assert.deepEqual(await query("select sum(legs) as legs from animals"), [{ legs: 6 }]);
+  assert.equal((await attributes()).path, "/data/animals");
 
-  // The limit counts UTF-8 bytes, even when the file has fewer characters.
-  const notes = "note\n" + "é".repeat(4997);
-  assert.equal(Buffer.byteLength(notes), 9999);
-  const towns = "town\tpop\nLondon\t100";
-  const pets = '[{"name":"Cat"}]';
-  await Promise.all([
-    navigationTo(page, "ds", /^\/data\/towns$/),
-    picker.setInputFiles([
-      { name: "notes.csv", mimeType: "text/csv", buffer: Buffer.from(notes) },
-      { name: "pets.json", mimeType: "application/json", buffer: Buffer.from(pets) },
-      { name: "towns.tsv", mimeType: "text/tab-separated-values", buffer: Buffer.from(towns) },
-    ]),
-  ]);
-  const { tables, attributes } = await snippet();
-  assert.equal(attributes.path, "/data/towns");
-  for (const type of ["csv", "json", "tsv"]) assert.equal(attributes[type], undefined);
-  assert.deepEqual(tables.rain, ["text/csv", rain]);
-  assert.deepEqual(tables.birds, ["application/json", birds]);
-  assert.deepEqual(tables.notes, ["text/csv", notes]);
-  assert.deepEqual(tables.pets, ["application/json", pets]);
-  assert.deepEqual(tables.towns, ["text/tab-separated-values", towns]);
-  assert.equal(await note.isVisible(), false);
+  // The same file on the server without CORS headers must fail across origins.
+  const before = await embed.textContent();
+  for (const [url, error] of [
+    [site.origin.replace("localhost", "127.0.0.1") + "/pages/animals.csv", /CORS/i],
+    [site.origin + "/pages/missing.csv", /HTTP 404/],
+  ]) {
+    await input.fill(url);
+    await add.click();
+    await page.locator("#url-status").filter({ hasText: error }).waitFor();
+    assert.equal(await embed.textContent(), before);
+  }
 
-  await Promise.all([
-    navigationTo(page, "ds", /^\/data\/limit$/),
-    picker.setInputFiles({ name: "limit.csv", mimeType: "text/csv", buffer: Buffer.from(notes + "!") }),
-  ]);
-  const db = await page.locator("#ds").evaluate(async el => Array.from(await el.readDatabase("demo")));
-  await Promise.all([
-    navigationTo(page, "ds", /^\/library$/),
-    picker.setInputFiles({ name: "library.db", mimeType: "application/vnd.sqlite3", buffer: Buffer.from(db) }),
-  ]);
-  const result = await snippet();
-  assert.equal(result.attributes.path, "/library");
-  assert.ok(result.attributes.src.split(/\s+/).includes("./library.db"));
-  assert.equal(result.attributes.csv, "./limit.csv");
-  assert.deepEqual(result.tables, tables);
-  assert.equal(await note.isVisible(), true);
-  assert.match(await note.textContent(), /limit\.csv/);
-  assert.match(await note.textContent(), /library\.db/);
+  await input.fill(json);
+  assert.equal(await type.inputValue(), "json");
+  await add.click();
+  await page.waitForFunction(() => document.querySelector("#ds").path === "/data/places");
+  const both = await attributes();
+  assert.equal(both.csv, csv);
+  assert.equal(both.json, json);
+  assert.equal(both.path, "/data/places");
+  assert.equal(both.drop, undefined);
+  await page.getByLabel("Load demo.db").uncheck();
+  await ready(page, "ds");
+  assert.equal((await attributes()).src, undefined);
+  assert.deepEqual(await query("select name from places"), [{ name: "Brighton" }]);
+
+  await page.getByRole("button", { name: "Remove places" }).click();
+  await ready(page, "ds");
+  const remaining = await attributes();
+  assert.equal(remaining.csv, csv);
+  assert.equal(remaining.json, undefined);
+  assert.deepEqual(await query("select name from sqlite_master where type = 'table' and name in ('animals', 'places')"), [{ name: "animals" }]);
   await page.context().close();
 });
 

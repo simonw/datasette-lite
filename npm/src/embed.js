@@ -1,4 +1,4 @@
-export { inlineEditor, fileScript } from "./inline-data.js";
+export { setupSources } from "./data-sources.js";
 
 // The published package includes both the sample database and optional wheels.
 const cdn = `https://unpkg.com/datasette-lite@${__UNPKG_VERSION__}/dist/`;
@@ -6,7 +6,7 @@ const wheels = new URL("./pyodide/", document.baseURI).href;
 
 export const workerSource = `importScripts("${cdn}sw.js");\n`;
 
-export function embedHTML(element, install, sources) {
+export function embedHTML(element, install) {
   // Use the browser's HTML serializer to quote CSS, filters and other values.
   const example = element.cloneNode(false);
   for (const data of element.querySelectorAll(':scope > script[data-table]')) {
@@ -28,15 +28,7 @@ export function embedHTML(element, install, sources) {
     example.removeAttribute("install");
   }
 
-  // Only explicitly shareable sources have URLs. For local files, use
-  // relative paths based on the database or table that Datasette created.
   if (element.hasAttribute("src")) example.setAttribute("src", cdn + "demo.db");
-  for (const { type, filename, url } of sources) {
-    const attribute = type === "database" ? "src" : type;
-    const file = "./" + encodeURIComponent(filename);
-    const previous = example.getAttribute(attribute);
-    example.setAttribute(attribute, [previous, url || file].filter(Boolean).join(" "));
-  }
 
   // A cross-origin iframe cannot measure its document for the host.
   if (element.hasAttribute("autoheight")) example.setAttribute("service-worker", "/datasette-lite/sw.js");

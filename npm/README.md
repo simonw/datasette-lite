@@ -36,11 +36,13 @@ npm run build
 uv run python -m http.server --bind 127.0.0.1 --directory dist 8001
 ```
 
-Open [the demo](http://127.0.0.1:8001/). Under **Data sources**, you can switch off the sample SQLite database and the inline CSV independently. Edit a table name or its contents and click **Apply CSV** to reload the preview. CSV, TSV and JSON files under 10,000 bytes are embedded in the copied HTML unless their contents would interfere with HTML parsing. Place larger files, SQLite databases and any other files referenced by relative URL alongside the embedding page.
+Open [the demo](http://127.0.0.1:8001/). Under **Data sources**, paste a public CSV or JSON URL, check the format and click **Add URL**. The preview opens the new table in the `data` database. The copied HTML includes the full URL, so the file host must allow requests from both the preview and your site via CORS.
+
+You can turn off `demo.db` and the example inline CSV independently. To include your own CSV directly in the HTML, edit the table name and CSV data and click **Apply CSV**.
 
 Use **Appearance** to hide the header and footer, fit the component to the page height or preview your own CSS. Click **Try both** under **Plugins** to see Charts and MapLibre on the gardens table. **Embed HTML** updates as you navigate. Copy it to use the component from UNPKG. For **Auto height**, also save the one-line service worker shown below the snippet.
 
-The **JavaScript REPL** runs code on the page. Use `ds` to interact with the component and `_` for the last result. Try `await ds.query("select * from plants", { database: "demo" })`. Press Enter to run, Shift+Enter for another line and the up or down arrow to recall commands. The first build downloads packages. Once built, everything the default demo needs is in `dist/`.
+The **JavaScript REPL** runs code on the page. Use `ds` to interact with the component and `_` for the last result. Try `await ds.query("select * from plants", { database: "demo" })`. Press Enter to run, Shift+Enter for another line and the up or down arrow to recall commands.
 
 Serve the directory from HTTPS or a local development server, including at a subdirectory. Opening `index.html` via `file://` cannot register the service worker. Serve `.html` as HTML, `.js` and `.mjs` as JavaScript and `.wasm` as `application/wasm`. Keep the directory layout intact.
 
@@ -108,7 +110,7 @@ spider,8
   install="datasette-charts datasette-maplibre"></datasette-lite>
 ```
 
-Each instance loads its own plugins before Datasette starts. The same string works as `element.options.install` or the `install` option to `DatasetteLite.start()`. Leave it out to run with just the plugins built into the distribution. Changing the attribute after startup leaves the running session alone. The demo offers **Restart demo** to try a different selection with fresh sample data.
+Each instance loads its own plugins before Datasette starts. The same string works as `element.options.install` or the `install` option to `DatasetteLite.start()`. Leave it out to run with just the plugins built into the distribution. Changing the attribute after startup leaves the running session alone. In the demo, click **Restart demo** to apply a different selection.
 
 The default build serves optional wheels from its own directory and checks their SHA-256 hashes before unpacking them. It has no PyPI installer. Choose from the following versions.
 

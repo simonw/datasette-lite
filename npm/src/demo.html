@@ -51,13 +51,12 @@ code, pre, textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas
 }
 .preview { grid-area: demo; min-width: 0; }
 datasette-lite { height: 56rem; border-radius: 6px; }
-#files { grid-area: files; }
-#files { font-size: 0.9rem; }
+#files { grid-area: files; font-size: 0.9rem; }
 #files .checks { margin: 0.45rem 0; }
 #files small { color: var(--quiet); }
 .editor-fields { margin-bottom: 0.7rem; }
 .editor-fields label { display: block; margin-top: 0.35rem; }
-.editor-fields input, .editor-fields textarea {
+.editor-fields input, .editor-fields textarea, .editor-fields select {
   width: 100%;
   min-height: 0;
   padding: 0.4rem;
@@ -69,22 +68,15 @@ datasette-lite { height: 56rem; border-radius: 6px; }
 }
 .editor-fields .between { margin-top: 0.4rem; }
 .editor-fields button { margin: 0; }
-.editor-error { color: #9d2525; font-size: 0.85rem; }
-#drop-zone { margin-top: 0.75rem; }
+.editor-error { color: #9d2525; font-size: 0.85rem; overflow-wrap: anywhere; }
+#url-form { margin: 0.75rem 0 0; padding-top: 0.4rem; border-top: 1px solid var(--line); }
+#url-form select { width: auto; margin: 0; color: var(--ink); background: white; }
+#url-list { list-style: none; margin: 0; padding: 0; }
+#url-list li { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.6rem; }
+#url-list span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#url-list small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#url-list button { margin: 0; }
 #appearance { grid-area: appearance; }
-#drop-zone {
-  display: block;
-  padding: 0.75rem;
-  background: #fff;
-  border: 1px dashed #83a7c5;
-  border-radius: 5px;
-  font-size: 0.875rem;
-  cursor: pointer;
-}
-#drop-zone.dragging, #drop-zone:focus-within, #drop-zone:hover { background: #e8effd; border-color: var(--blue); }
-#file { display: block; width: 100%; margin-top: 0.5rem; }
-#file-status:empty { display: none; }
-#file-status { margin: 0.5rem 0 0; overflow-wrap: anywhere; }
 .tools { grid-area: tools; }
 @media (max-width: 60rem) {
   .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "files" "appearance" "demo" "tools"; }
@@ -192,29 +184,32 @@ button:disabled { opacity: 0.5; cursor: default; }
       <div class="checks">
         <label><input type="checkbox" id="load-demo" checked disabled>Load demo.db</label>
       </div>
-      <div id="inline-editors"></div>
-      <template id="editor-template">
-        <div class="inline-editor">
-          <div class="checks">
-            <label><input type="checkbox" checked><span class="source-label"></span></label>
-          </div>
-          <div class="editor-fields">
-            <label>Table name<input type="text" spellcheck="false" required></label>
-            <label><span class="format"></span> data<textarea rows="5" spellcheck="false" required></textarea></label>
-            <div class="editor-error" role="alert"></div>
-            <div class="between">
-              <small>Database <code>data</code></small>
-              <button type="button">Apply <span class="format"></span></button>
-            </div>
-          </div>
+      <div class="checks">
+        <label><input type="checkbox" id="embed-csv" checked>Load example inline CSV</label>
+      </div>
+      <div class="editor-fields" id="inline-csv">
+        <label>Table name<input type="text" id="csv-table" spellcheck="false" required></label>
+        <label>CSV data<textarea id="csv-data" rows="5" spellcheck="false" required></textarea></label>
+        <div class="editor-error" id="csv-error" role="alert"></div>
+        <div class="between">
+          <small>Database <code>data</code></small>
+          <button type="button" id="apply-csv">Apply CSV</button>
         </div>
-      </template>
-      <label id="drop-zone">
-        Drop SQLite, CSV, TSV or JSON files here or choose files.
-        <input type="file" id="file" aria-label="Open a data file" accept=".db,.sqlite,.sqlite3,.csv,.tsv,.json,.ndjson,.jsonl" multiple disabled>
-      </label>
-      <small>CSV, TSV and JSON files under 10 KB are included in the HTML.</small>
-      <p id="file-status" role="status"></p>
+      </div>
+      <form id="url-form" class="editor-fields">
+        <label for="data-url">CSV or JSON URL</label>
+        <input type="url" id="data-url" placeholder="https://example.com/data.csv" spellcheck="false" required aria-describedby="url-help">
+        <div class="between">
+          <select id="url-type" aria-label="File format">
+            <option value="csv">CSV</option>
+            <option value="json">JSON</option>
+          </select>
+          <button type="submit" id="add-url" disabled>Add URL</button>
+        </div>
+        <small id="url-help">Use a public URL that allows cross-origin requests (CORS). The full URL goes into the HTML.</small>
+        <div id="url-status" role="status"></div>
+      </form>
+      <ul id="url-list"></ul>
     </section>
     <section class="panel" id="appearance">
       <div class="between">
@@ -240,12 +235,11 @@ button:disabled { opacity: 0.5; cursor: default; }
         <small id="online-warning" hidden>Playground plugins can run third-party code and access your data. Only load plugins you trust.</small>
         <div class="between">
           <button id="apply-plugins" disabled>Restart demo</button>
-          <small>Clears imported files</small>
         </div>
       </div>
     </section>
     <div class="preview">
-      <datasette-lite id="ds" src="demo.db" path="/demo/plants" drop>
+      <datasette-lite id="ds" src="demo.db" path="/demo/plants">
         <script type="text/csv" data-table="harvests">
 plant,picked,grams
 Artichoke,2024-06-02,410
@@ -278,7 +272,6 @@ Rhubarb,2024-05-11,900
         </div>
         <span id="copy-status" role="status"></span>
         <pre id="embed" tabindex="0" aria-label="HTML for this view"></pre>
-        <p id="file-note" hidden></p>
         <div id="worker-note" hidden>
           <p>Auto height needs a service worker on your site. Save this line as <code>/datasette-lite/sw.js</code>.</p>
           <pre id="worker-code"></pre>
@@ -297,16 +290,14 @@ Rhubarb,2024-05-11,900
 import "./datasette-lite.js";
 import { encodeName, resolveInstall } from "./element.js";
 import { setupRepl } from "./demo/repl.js";
-import { embedHTML, workerSource, inlineEditor, fileScript } from "./demo/embed.js";
+import { embedHTML, workerSource, setupSources } from "./demo/embed.js";
 
 let started = performance.now();
 let changed = false;
-const editors = [];
 let copyTimer;
-let imports = [];
 const element = document.getElementById("ds");
 const $ = (id) => document.getElementById(id);
-const dataControls = ["file", "repl-run", "load-demo"];
+const dataControls = ["add-url", "repl-run", "load-demo"];
 const resetRepl = setupRepl(element);
 $("worker-code").textContent = workerSource;
 
@@ -314,13 +305,12 @@ function requestedPlugins() {
   return resolveInstall($("install").value);
 }
 
-function tablePath(script) {
-  return "/" + [script.dataset.database || "data", script.dataset.table].map(encodeName).join("/");
+function tablePath(table) {
+  return "/data/" + encodeName(table);
 }
 
 function initialPath(install) {
-  const first = element.querySelector("script");
-  if (!$("load-demo").checked) return first ? tablePath(first) : "/";
+  if (!$("load-demo").checked) return sources.firstTable() ? tablePath(sources.firstTable()) : "/";
   // The gardens table has coordinates for MapLibre.
   return /datasette[-_]maplibre/i.test(install) ? "/demo/gardens" : "/demo/plants";
 }
@@ -339,12 +329,9 @@ function updateAppearance() {
 }
 
 function updateEmbed() {
-  const html = embedHTML(element, requestedPlugins(), imports);
+  const html = embedHTML(element, requestedPlugins());
   $("reset-style").disabled = !element.hasAttribute("hide") && !$("css").value && !$("autoheight").checked;
   $("worker-note").hidden = !element.hasAttribute("autoheight");
-  const files = imports.filter(source => !source.url).map(source => source.filename);
-  $("file-note").hidden = !files.length;
-  $("file-note").textContent = "Save your local files next to the HTML as " + files.join(", ") + ". Only filenames are included.";
   if (html === $("embed").textContent) return;
   $("embed").textContent = html;
   resetCopy();
@@ -398,14 +385,14 @@ new MutationObserver(() => {
 const gardenQuery = $("repl-input").defaultValue;
 let lastQuery = gardenQuery;
 function updateExamples() {
-  const first = element.querySelector("script");
+  const first = sources.firstTable();
   const useDemo = $("load-demo").checked;
   const path = useDemo ? "/demo/gardens" : first ? tablePath(first) : "/";
   $("repl-navigate").textContent = "ds.navigate(" + JSON.stringify(path) + ")";
   let query = gardenQuery;
   if (!useDemo) {
     if (first) {
-      const sql = 'select * from "' + first.dataset.table.replaceAll('"', '""') + '"';
+      const sql = 'select * from "' + first.replaceAll('"', '""') + '"';
       query = "await ds.query(" + JSON.stringify(sql) + ', { database: "data" })';
     } else {
       query = 'await (await ds.fetch("/-/databases.json")).json()';
@@ -423,17 +410,6 @@ function startPreview(path, install) {
   if ($("load-demo").checked) element.setAttribute("src", "demo.db");
   else element.removeAttribute("src");
   element.setAttribute("path", path);
-  // Retain local File objects in this tab. They aren't available as URLs
-  // until the user places them next to their own HTML.
-  element.options = null;
-  if (imports.length) {
-    const options = element._options();
-    for (const { type, item, database, table } of imports) {
-      if (type === "database") options.databases.push({ ...item, name: database });
-      else options[type].push({ ...item, table, database });
-    }
-    element.options = options;
-  }
   for (const id of dataControls) $(id).disabled = true;
   $("fact-time").textContent = $("path").textContent = "…";
   started = performance.now();
@@ -442,32 +418,29 @@ function startPreview(path, install) {
   updateAppearance();
 }
 
-function addEditor(script) {
-  editors.push(inlineEditor(element, script, updateEmbed, target => {
+const sources = setupSources(element, {
+  updateEmbed,
+  show(table) {
+    updateExamples();
+    element.navigate(tablePath(table));
+  },
+  restart(table) {
     const install = element.getAttribute("install");
-    startPreview(target ? tablePath(target) : initialPath(install), install);
-  }, editors.length === 0));
-}
-addEditor(element.querySelector("script"));
+    startPreview(table ? tablePath(table) : initialPath(install), install);
+  },
+});
 $("load-demo").addEventListener("change", () => {
   const install = element.getAttribute("install");
   const path = element.path;
   const useDefault = !path || path === "/" || /^\/demo(?:[/?#]|$)/.test(path) ||
-    path === tablePath(editors[0].script);
+    path === tablePath($("csv-table").value);
   startPreview(useDefault ? initialPath(install) : path, install);
 });
 
 function restartDemo() {
-  if (changed && !confirm("Restart the preview? Files and changes in this tab will be lost.")) return;
+  if (changed && !confirm("Restart the preview? Changes to the databases will be lost.")) return;
   resetRepl();
-  imports = [];
-  for (const { editor, script } of editors.splice(1)) {
-    script.remove();
-    editor.remove();
-  }
   changed = false;
-  $("file-status").textContent = "";
-  $("file").value = "";
   const install = requestedPlugins();
   startPreview(initialPath(install), install);
 }
@@ -478,34 +451,6 @@ $("example-plugins").addEventListener("click", () => {
 });
 $("apply-plugins").addEventListener("click", restartDemo);
 element.addEventListener("datasette-database-changed", () => { changed = true; });
-
-// Both the native drop target and the file picker call this instance's add().
-// Keep file contents out of the component's public sources-changed event.
-function trackImports(instance) {
-  const add = instance.add.bind(instance);
-  instance.add = async item => {
-    const result = await add(item);
-    const { database, table } = result;
-    const { type, file } = item;
-    if (file && type !== "database" && file.size < 10000) {
-      const text = await file.text();
-      if (type === "json" || !/<\/script\b|\x3c!--/i.test(text)) {
-        const script = fileScript(type, table, text, database);
-        element.append(script);
-        addEditor(script);
-        updateEmbed();
-        return result;
-      }
-    }
-    const name = table || database;
-    const filename = file?.name.replace(/\.[^.]*$/, "") === name
-      ? file.name : name + "." + (type === "database" ? "db" : type);
-    const url = instance.sources.at(-1).url;
-    imports.push({ type, item, database, table, filename, url });
-    updateEmbed();
-    return result;
-  };
-}
 
 // MapLibre loads the basemap inside the preview, which has its own timeline.
 let external = 0;
@@ -526,7 +471,6 @@ frame.addEventListener("load", () => {
 });
 
 element.addEventListener("datasette-ready", (event) => {
-  trackImports(element.datasette);
   const { playground, optionalPlugins } = event.detail;
   $("plugins").hidden = !playground && !Object.keys(optionalPlugins || {}).length;
   $("online-warning").hidden = !playground;
@@ -539,36 +483,6 @@ element.addEventListener("datasette-ready", (event) => {
 element.addEventListener("datasette-navigate", (event) => {
   $("path").textContent = event.detail.path;
   updateEmbed();
-});
-
-// The file picker and its drop target use the same API as the component.
-async function openFiles(files) {
-  if ($("file").disabled) return;
-  const messages = [];
-  for (const file of Array.from(files)) {
-    $("file-status").textContent = "Opening " + file.name + "…";
-    try {
-      await element.addFile(file);
-      messages.push("Opened " + file.name + ".");
-    } catch (error) {
-      messages.push(file.name + " — " + error.message);
-    }
-  }
-  $("file-status").textContent = messages.join(" ");
-  $("file").value = "";
-}
-$("file").addEventListener("change", event => openFiles(event.target.files));
-const zone = $("drop-zone");
-zone.addEventListener("dragover", event => {
-  if (!event.dataTransfer.types.includes("Files")) return;
-  event.preventDefault();
-  zone.classList.add("dragging");
-});
-zone.addEventListener("dragleave", () => zone.classList.remove("dragging"));
-zone.addEventListener("drop", event => {
-  event.preventDefault();
-  zone.classList.remove("dragging");
-  openFiles(event.dataTransfer.files);
 });
 </script>
 </body>
