@@ -81,7 +81,33 @@ async function pythonSources() {
   };
 }
 
+// Only the demo uses the inspector. Keep it available offline without
+// requiring esbuild or node_modules in sites built by the installed CLI.
+async function writeDemo(dist) {
+  const outdir = path.join(dist, "demo");
+  if (!checkout) return fs.cp(path.join(ROOT, "dist/demo"), outdir, { recursive: true });
+  const { build } = await import("esbuild");
+  const require = createRequire(import.meta.url);
+  const entry = require.resolve("@observablehq/inspector");
+  const inspector = path.dirname(entry);
+  const isoformat = path.dirname(createRequire(entry).resolve("isoformat"));
+  await build({
+    entryPoints: {
+      repl: path.join(ROOT, "src/repl.js"),
+      embed: path.join(ROOT, "src/embed.js"),
+      inspector: path.join(inspector, "style.css"),
+    },
+    // The repository's private prototype version isn't published on UNPKG.
+    define: { __UNPKG_VERSION__: JSON.stringify(npm.private ? "0.1.0-alpha.2" : npm.version) },
+    bundle: true, format: "esm", outdir,
+  });
+  for (const [name, dir] of Object.entries({ inspector, isoformat })) {
+    await fs.copyFile(path.join(dir, "../LICENSE"), path.join(outdir, name + "-LICENSE"));
+  }
+}
+
 async function writeApp(dist, manifest) {
+  await writeDemo(dist);
   if (manifest.playground) {
     const { writeOnlineInstaller } = await import("./online.mjs");
     await writeOnlineInstaller(dist);

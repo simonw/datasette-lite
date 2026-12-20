@@ -297,8 +297,14 @@ test("the demo previews hide and css and copies reusable HTML", async () => {
   assert.match(await css.inputValue(), /h1/);
   const custom = 'h1 { color: navy; font-family: "Georgia"; }';
   await css.fill(custom);
-  await page.getByText("Show embed HTML").click();
   const embed = page.locator("#embed");
+  assert.equal(await embed.isVisible(), true);
+  assert.equal(await page.locator("#run, #sql, #download, details #embed").count(), 0);
+  const html = await embed.textContent();
+  assert.match(html, /<script type="module" src="https:\/\/unpkg\.com\/datasette-lite@[^/]+\/dist\/datasette-lite\.js"><\/script>/);
+  assert.match(html, /src="https:\/\/unpkg\.com\/datasette-lite@[^/]+\/dist\/demo\.db"/);
+  assert.match(html, /data-table="harvests"/);
+  assert.doesNotMatch(html, /localhost|127\.0\.0\.1|prototype\.0/);
   const attributes = await embed.evaluate(pre => {
     const doc = new DOMParser().parseFromString(pre.textContent, "text/html");
     const el = doc.querySelector("datasette-lite");
@@ -315,12 +321,15 @@ test("the demo previews hide and css and copies reusable HTML", async () => {
   const copy = page.getByRole("button", { name: "Copy to clipboard" });
   const status = page.locator("#copy-status");
   await copy.click();
-  assert.equal(await status.textContent(), "Copied!");
+  assert.equal(await page.locator("#copy-embed").textContent(), "Copied!");
+  await copy.waitFor({ timeout: 5000 });
   assert.equal(await page.evaluate(() => navigator.clipboard.copied), await embed.textContent());
 
   await frame.locator('a[href$="/demo/gardens/1"]').first().click();
   await page.waitForFunction(() => document.querySelector("#ds").path === "/demo/gardens/1");
   assert.equal(await headingColor(frame), "rgb(0, 0, 128)");
+  assert.match(await embed.textContent(), /path="\/demo\/gardens\/1"/);
+  assert.equal(await status.textContent(), "");
   await page.getByRole("button", { name: "Reset", exact: true }).click();
   assert.equal(await status.textContent(), "");
   await header.waitFor();
@@ -338,6 +347,200 @@ test("the demo previews hide and css and copies reusable HTML", async () => {
   await page.context().close();
 });
 
+test("sample database and editable inline CSV can be enabled independently", async () => {
+  const page = await openPage(`${site.origin}/vendor/datasette-lite/index.html`);
+  await ready(page, "ds");
+  const demo = page.getByLabel("Load demo.db");
+  const csv = page.getByLabel("Load example inline CSV");
+  const embed = page.locator("#embed");
+  const path = value => page.waitForFunction(value => document.getElementById("ds").path === value, value);
+  assert.equal(await demo.isChecked(), true);
+  assert.equal(await csv.isChecked(), true);
+  await demo.uncheck();
+  await path("/data/harvests");
+  assert.doesNotMatch(await embed.textContent(), /demo\.db|<datasette-lite[^>]* src=/);
+  assert.match(await embed.textContent(), /data-table="harvests"/);
+  await page.getByLabel("Table name").fill("city list");
+  await page.getByLabel("CSV data").fill("name,pop\nLondon,11\nParis,22");
+  assert.match(await embed.textContent(), /data-table="city list"/);
+  assert.match(await embed.textContent(), /Paris,22/);
+  await page.getByRole("button", {name: "Apply CSV"}).click();
+  await path("/data/city+list");
+  assert.deepEqual(await page.locator("#ds").evaluate(el => el.query('select pop from "city list" where name = \'Paris\'')), [{pop: 22}]);
+  await csv.uncheck();
+  await path("/");
+  assert.doesNotMatch(await embed.textContent(), /text\/csv|demo\.db|Paris/);
+  await demo.check();
+  await path("/demo/plants");
+  assert.match(await embed.textContent(), /dist\/demo\.db/);
+  assert.doesNotMatch(await embed.textContent(), /text\/csv/);
+  await csv.check();
+  await path("/data/city+list");
+  assert.match(await embed.textContent(), /Paris,22/);
+  await page.context().close();
+});
+
+
+test("the demo accepts files in the sidebar and on Datasette, embedding small text files only", async () => {
+  const page = await openPage(`${site.origin}/vendor/datasette-lite/index.html`);
+  await ready(page, "ds");
+  const files = await page.locator("#files").boundingBox();
+  assert.ok(files.y < (await page.locator("#appearance").boundingBox()).y);
+  const picker = page.locator("#file");
+  const note = page.locator("#file-note");
+  const snippet = () => page.locator("#embed").evaluate(pre => {
+    const doc = new DOMParser().parseFromString(pre.textContent, "text/html");
+    const el = doc.querySelector("datasette-lite");
+    return {
+      attributes: Object.fromEntries(Array.from(el.attributes, a => [a.name, a.value])),
+      tables: Object.fromEntries(Array.from(el.querySelectorAll(":scope > script[data-table]"),
+        script => [script.dataset.table, [script.type, script.textContent.trim()]])),
+    };
+  });
+  const drop = (selector, name, text) => page.locator(selector).evaluate((target, { name, text }) => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File([text], name));
+    target.dispatchEvent(new DragEvent("drop", { dataTransfer, cancelable: true, bubbles: true }));
+  }, { name, text });
+  const rain = "day,mm\nMonday,25";
+  const birds = '[{"name":"Jay & Finch"}]';
+  await Promise.all([navigationTo(page, "ds", /^\/data\/rain$/), drop("#drop-zone", "rain.csv", rain)]);
+  assert.equal((await snippet()).attributes.path, "/data/rain");
+  await Promise.all([navigationTo(page, "ds", /^\/data\/birds$/), drop("#ds", "birds.json", birds)]);
+
+  // The limit counts UTF-8 bytes, even when the file has fewer characters.
+  const notes = "note\n" + "é".repeat(4997);
+  assert.equal(Buffer.byteLength(notes), 9999);
+  const towns = "town\tpop\nLondon\t100";
+  const pets = '[{"name":"Cat"}]';
+  await Promise.all([
+    navigationTo(page, "ds", /^\/data\/towns$/),
+    picker.setInputFiles([
+      { name: "notes.csv", mimeType: "text/csv", buffer: Buffer.from(notes) },
+      { name: "pets.json", mimeType: "application/json", buffer: Buffer.from(pets) },
+      { name: "towns.tsv", mimeType: "text/tab-separated-values", buffer: Buffer.from(towns) },
+    ]),
+  ]);
+  const { tables, attributes } = await snippet();
+  assert.equal(attributes.path, "/data/towns");
+  for (const type of ["csv", "json", "tsv"]) assert.equal(attributes[type], undefined);
+  assert.deepEqual(tables.rain, ["text/csv", rain]);
+  assert.deepEqual(tables.birds, ["application/json", birds]);
+  assert.deepEqual(tables.notes, ["text/csv", notes]);
+  assert.deepEqual(tables.pets, ["application/json", pets]);
+  assert.deepEqual(tables.towns, ["text/tab-separated-values", towns]);
+  assert.equal(await note.isVisible(), false);
+
+  await Promise.all([
+    navigationTo(page, "ds", /^\/data\/limit$/),
+    picker.setInputFiles({ name: "limit.csv", mimeType: "text/csv", buffer: Buffer.from(notes + "!") }),
+  ]);
+  const db = await page.locator("#ds").evaluate(async el => Array.from(await el.readDatabase("demo")));
+  await Promise.all([
+    navigationTo(page, "ds", /^\/library$/),
+    picker.setInputFiles({ name: "library.db", mimeType: "application/vnd.sqlite3", buffer: Buffer.from(db) }),
+  ]);
+  const result = await snippet();
+  assert.equal(result.attributes.path, "/library");
+  assert.ok(result.attributes.src.split(/\s+/).includes("./library.db"));
+  assert.equal(result.attributes.csv, "./limit.csv");
+  assert.deepEqual(result.tables, tables);
+  assert.equal(await note.isVisible(), true);
+  assert.match(await note.textContent(), /limit\.csv/);
+  assert.match(await note.textContent(), /library\.db/);
+  await page.context().close();
+});
+
+test("the demo can fit the live document, including after navigation, and reset its height", async () => {
+  const page = await openPage(`${site.origin}/vendor/datasette-lite/index.html`);
+  const element = page.locator("#ds");
+  const frame = page.frameLocator("#ds iframe");
+  await frame.locator("table.rows-and-columns").waitFor();
+  const heading = await frame.locator("h1").first().elementHandle();
+  const auto = page.getByLabel("Auto height");
+  const embed = page.locator("#embed");
+  const height = () => element.evaluate(el => el.offsetHeight);
+  await element.evaluate(el => { el.style.height = "700px"; });
+  await auto.check();
+  assert.equal(await heading.isVisible(), true);
+  assert.match(await embed.textContent(), /\bautoheight\b/);
+  assert.match(await embed.textContent(), /service-worker="\/datasette-lite\/sw.js"/);
+  assert.equal(await page.locator("#worker-note").isVisible(), true);
+  assert.doesNotMatch(await embed.textContent(), /style=/);
+  const plants = await height();
+
+  // Resize in both directions without reloading the iframe.
+  await page.getByLabel("Custom CSS").fill("body { padding-bottom: 500px; }");
+  await page.waitForFunction(h => document.getElementById("ds").offsetHeight >= h + 499, plants);
+  await page.getByLabel("Custom CSS").fill("");
+  await page.waitForFunction(h => document.getElementById("ds").offsetHeight === h, plants);
+  const navigated = navigationTo(page, "ds", /^\/demo\/gardens\/1$/);
+  await frame.locator('a[href$="/demo/gardens/1"]').first().click();
+  await navigated;
+  assert.ok(await height() < plants);
+  const preview = await element.boundingBox();
+  const repl = await page.locator("#repl").boundingBox();
+  assert.equal(repl.x, preview.x);
+  assert.equal(repl.width, preview.width);
+  assert.ok(Math.abs(repl.y - preview.y - preview.height - 16) < 1);
+  await auto.uncheck();
+  assert.equal(await height(), 700);
+  assert.doesNotMatch(await embed.textContent(), /\bautoheight\b/);
+  assert.doesNotMatch(await embed.textContent(), /service-worker=/);
+  assert.equal(await page.locator("#worker-note").isVisible(), false);
+  await auto.check();
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
+  assert.equal(await auto.isChecked(), false);
+  assert.equal(await height(), 700);
+  assert.equal(await element.evaluate(el => el.path), "/demo/gardens/1");
+  await page.context().close();
+});
+
+test("the demo console supports explicit await and interacts with the live element", async () => {
+  const page = await openPage(`${site.origin}/vendor/datasette-lite/index.html`);
+  await ready(page, "ds");
+  assert.equal(await page.title(), "Datasette Lite in a Web Component");
+  assert.equal(await page.locator("main > h1").textContent(), await page.title());
+  const input = page.getByLabel("JavaScript REPL");
+  const run = page.getByRole("button", { name: "Run JavaScript" });
+  const output = page.locator("#repl-output");
+  const result = output.locator(".observablehq").last();
+  async function execute(source) {
+    await input.fill(source);
+    await input.press("Enter");
+    await page.locator("#repl-run:enabled").waitFor();
+    return result.textContent();
+  }
+  assert.match(await input.inputValue(), /^await ds.query/);
+  await run.click();
+  await output.getByText(/Array\(3\)/).first().waitFor();
+  const expanded = result.locator(":scope > .observablehq--expanded");
+  assert.equal(await expanded.locator(".observablehq--collapsed").count(), 3);
+  assert.match(await expanded.textContent(), /Half Moon Bay/);
+  assert.match(await execute("_[0].name"), /Kitchen plot/);
+  await execute("({ nested: { value: 1 } })");
+  assert.equal(await expanded.locator(".observablehq--collapsed").count(), 1);
+  await execute('const rows = await ds.query("select count(*) as n from plants", { database: "demo" });');
+  assert.equal(await execute("rows[0].n"), "10");
+  await input.press("ArrowUp");
+  assert.equal(await input.inputValue(), "rows[0].n");
+  await input.press("ArrowDown");
+  assert.equal(await input.inputValue(), "");
+  assert.match(await execute("Promise.resolve(42)"), /Promise/);
+  assert.equal(await execute("await _"), "42");
+  assert.match(await execute('await Promise.reject(new Error("oops"))'), /Error: oops/);
+  assert.match(await execute("let ="), /SyntaxError/);
+  assert.equal(await execute("ds === element"), "true");
+  const navigated = navigationTo(page, "ds", /^\/demo\/gardens$/);
+  await execute('ds.navigate("/demo/gardens")');
+  await navigated;
+  assert.match(await execute("ds.path"), /\/demo\/gardens/);
+  assert.match(await page.locator("#embed").textContent(), /path="\/demo\/gardens"/);
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  assert.equal(await output.textContent(), "");
+  await page.context().close();
+});
+
 test("the demo runs both plugins and accepts a locked wheel URL and a pin", async () => {
   const page = await openPage(`${site.origin}/vendor/datasette-lite/index.html`);
   const element = page.locator("#ds");
@@ -348,16 +551,17 @@ test("the demo runs both plugins and accepts a locked wheel URL and a pin", asyn
   await frame.locator("#datasette-charts summary").waitFor();
   const style = await frame.locator("body").evaluate(() => window.datasette.maplibre.style);
   assert.equal(style.sources.land.data, site.origin + "/vendor/datasette-lite/pyodide/land.geojson");
-  await page.getByText("Show embed HTML").click();
   const embed = page.locator("#embed");
   assert.match(await embed.textContent(), /install="datasette-charts datasette-maplibre"/);
 
   const install = "datasette-charts==0.3a0 ./pyodide/datasette_maplibre-0.1a0-py3-none-any.whl";
   await page.getByLabel("Plugins", { exact: true }).fill(install);
-  assert.ok((await embed.textContent()).includes(install.replace("./", site.origin + "/vendor/datasette-lite/")));
+  const cdn = (await embed.textContent()).match(/https:\/\/unpkg\.com\/datasette-lite@[^/]+\/dist\//)[0];
+  assert.ok((await embed.textContent()).includes(install.replace("./", cdn)));
   await page.getByRole("button", { name: "Restart demo" }).click();
   await ready(page, "ds");
   await assertPlugins(element, { "datasette-charts": "0.3a0", "datasette-maplibre": "0.1a0" });
+  assert.equal(await page.locator("#repl-run").isEnabled(), true);
   await element.evaluate(el => el.add({ type: "csv", table: "notes", text: "note\nhello" }));
   const dialog = page.waitForEvent("dialog");
   const clicked = page.getByRole("button", { name: "Try both" }).click();

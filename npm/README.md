@@ -7,7 +7,7 @@ Embed [Datasette](https://datasette.io/) in a page, query it from JavaScript or 
 Paste these two lines into a page served over HTTPS or localhost to explore 3,023 sightings from the [2018 Central Park Squirrel Census](https://github.com/rfordatascience/tidytuesday/blob/main/data/2019/2019-10-29/readme.md). You don't need to install anything or download a data file first.
 
 ```html
-<script type="module" src="https://unpkg.com/datasette-lite@0.1.0-alpha.1/dist/datasette-lite.js" referrerpolicy="no-referrer"></script>
+<script type="module" src="https://unpkg.com/datasette-lite@0.1.0-alpha.1/dist/datasette-lite.js"></script>
 <datasette-lite csv="https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2019/2019-10-29/nyc_squirrels.csv" path="/data/nyc_squirrels"></datasette-lite>
 ```
 
@@ -36,7 +36,11 @@ npm run build
 uv run python -m http.server --bind 127.0.0.1 --directory dist 8001
 ```
 
-Open [the demo](http://127.0.0.1:8001/). It includes a sample SQLite database, inline CSV, a SQL query panel and file drops. Use **Appearance** to hide the header and footer or preview your own CSS. Click **Try both** under **Plugins** to see Charts and MapLibre on the gardens table. **Show embed HTML** lets you copy the markup with your settings. The first build downloads packages. Once built, everything the default demo needs is in `dist/`.
+Open [the demo](http://127.0.0.1:8001/). Under **Data sources**, you can switch off the sample SQLite database and the inline CSV independently. Edit a table name or its contents and click **Apply CSV** to reload the preview. CSV, TSV and JSON files under 10,000 bytes are embedded in the copied HTML unless their contents would interfere with HTML parsing. Place larger files, SQLite databases and any other files referenced by relative URL alongside the embedding page.
+
+Use **Appearance** to hide the header and footer, fit the component to the page height or preview your own CSS. Click **Try both** under **Plugins** to see Charts and MapLibre on the gardens table. **Embed HTML** updates as you navigate. Copy it to use the component from UNPKG. For **Auto height**, also save the one-line service worker shown below the snippet.
+
+The **JavaScript REPL** runs code on the page. Use `ds` to interact with the component and `_` for the last result. Try `await ds.query("select * from plants", { database: "demo" })`. Press Enter to run, Shift+Enter for another line and the up or down arrow to recall commands. The first build downloads packages. Once built, everything the default demo needs is in `dist/`.
 
 Serve the directory from HTTPS or a local development server, including at a subdirectory. Opening `index.html` via `file://` cannot register the service worker. Serve `.html` as HTML, `.js` and `.mjs` as JavaScript and `.wasm` as `application/wasm`. Keep the directory layout intact.
 
@@ -78,9 +82,9 @@ Each element has its own Python worker, data and Datasette session. The element 
 | `install` | Space-separated [plugin names, exact versions or wheel URLs](#loading-plugins). Read once at startup. |
 | `hide` | Space-separated list of parts to hide. Accepts `header`, `footer` or both. Unknown names are ignored. |
 | `css` | Custom stylesheet for the Datasette pages inside this component. |
-| `drop` | Allow the user to drop local files on Datasette. |
+| `drop` | Allow drops of local SQLite, CSV, TSV and JSON files on Datasette. Omit this boolean attribute to disable drops. |
 | `memory` | Include Datasette's in-memory database. This is the default with no data sources. |
-| `autoheight` | Resize to fit the document in same-origin mode. |
+| `autoheight` | Resize to fit the document in same-origin mode. Add or remove this attribute to change the height without reloading. |
 | `assets` | Package directory. Defaults to the directory containing the module. |
 | `service-worker` | Optional same-origin worker script for the UI. |
 

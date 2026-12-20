@@ -32,7 +32,7 @@ async function copyAssets(target) {
   await fs.cp(DIST, target, {
     recursive: true,
     // Omit the sample page and its data.
-    filter: (source) => !["index.html", "demo.db"].includes(path.relative(DIST, source)),
+    filter: (source) => !["index.html", "demo.db", "demo"].includes(path.relative(DIST, source)),
   });
   console.error(`Copied to ${target} - load ${path.join(target, "datasette-lite.js")} as a module script`);
 }

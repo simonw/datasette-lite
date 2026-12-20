@@ -74,7 +74,7 @@ function appPath(path, baseUrl) {
 
 // Match datasette.utils.tilde_encode, including literal dots, slashes
 // and pluses in table names.
-function encodeName(value) {
+export function encodeName(value) {
   return encodeURIComponent(value)
     .replace(/[.!~*'()]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
     .replaceAll("%20", "+").replaceAll("%", "~");
@@ -761,7 +761,7 @@ const TEMPLATE = `
 `;
 
 export class DatasetteLiteElement extends HTMLElement {
-  static observedAttributes = ["path", "hide", "css"];
+  static observedAttributes = ["path", "hide", "css", "autoheight"];
 
   constructor() {
     super();
@@ -816,7 +816,7 @@ export class DatasetteLiteElement extends HTMLElement {
   terminate() {
     this._life?.abort();
     this._life = null;
-    this._resize?.disconnect();
+    this._stopAutoHeight();
     this.datasette?.terminate();
     this.datasette = null;
     this._path = null;
@@ -869,7 +869,12 @@ export class DatasetteLiteElement extends HTMLElement {
 
   attributeChangedCallback(name, oldValue, value) {
     if (value === oldValue || !this.datasette) return;
-    if (name === "hide" || name === "css") {
+    if (name === "autoheight") {
+      if (this.mode === "local") {
+        this._stopAutoHeight();
+        this._startAutoHeight();
+      }
+    } else if (name === "hide" || name === "css") {
       if (this.mode === "frame") {
         this.datasette._call("appearance", [name, value]).catch(error => {
           if (this.datasette) this._emit("error", error);
@@ -1011,6 +1016,7 @@ export class DatasetteLiteElement extends HTMLElement {
 
   _onFrameLoad() {
     if (this.mode !== "local" || !this.datasette) return;
+    this._stopAutoHeight();
     const win = this._frame.contentWindow;
     const doc = this._frame.contentDocument;
     if (!doc || doc.URL === "about:blank") return;
@@ -1023,8 +1029,10 @@ export class DatasetteLiteElement extends HTMLElement {
       }
       return;
     }
-    this._resize?.disconnect();
-    if (doc.contentType === "text/html" && doc.body) this._enhance(doc);
+    if (doc.contentType === "text/html" && doc.body) {
+      this._startAutoHeight();
+      this._enhance(doc);
+    }
 
     // A plugin can change the fragment or use the History API without
     // triggering a load event. Only observe the inner window.
@@ -1091,14 +1099,30 @@ export class DatasetteLiteElement extends HTMLElement {
     doc.addEventListener("dragover", (event) => this._onDragOver(event));
     doc.addEventListener("dragleave", () => this._showDrop(false));
     doc.addEventListener("drop", (event) => this._onDrop(event));
-    if (this.hasAttribute("autoheight")) {
-      const resize = () => {
-        this.style.height = doc.documentElement.scrollHeight + 2 + "px";
-      };
-      this._resize = new ResizeObserver(resize);
-      this._resize.observe(doc.documentElement);
-      resize();
-    }
+  }
+
+  _stopAutoHeight() {
+    if (!this._resize) return;
+    this._resize.disconnect();
+    this._resize = null;
+    this.style.height = this._previousHeight;
+  }
+
+  _startAutoHeight() {
+    if (!this.hasAttribute("autoheight") || this._frame.hidden) return;
+    const doc = this._frame.contentDocument;
+    if (!doc?.body || doc.URL === "about:blank" || doc.contentType !== "text/html") return;
+    this._previousHeight = this.style.height;
+    const resize = () => {
+      // scrollHeight is at least the viewport height, so it can't shrink
+      // the frame on a shorter page. Measure the document's own box.
+      const height = Math.max(Math.ceil(doc.documentElement.getBoundingClientRect().height), doc.body.scrollHeight);
+      const bordersAndPadding = this.offsetHeight - this._frame.offsetHeight;
+      this.style.height = height + bordersAndPadding + "px";
+    };
+    this._resize = new ResizeObserver(resize);
+    this._resize.observe(doc.documentElement);
+    resize();
   }
 
   _showDrop(show) {
