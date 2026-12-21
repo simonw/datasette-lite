@@ -1376,7 +1376,7 @@ def import_rows(db, bit, source_type, url, source_bytes):
     "Import a file into the table called bit of db, a sqlite_utils.Database"
     from io import BytesIO, TextIOWrapper
     from itertools import islice
-    from sqlite_utils.utils import rows_from_file, TypeTracker, Format
+    from sqlite_utils.utils import rows_from_file, TypeTracker, Format, RowError
     from_repo = source_type == "repo"
     if from_repo:
         source_type = file_name(url).rsplit(".", 1)[-1].lower()
@@ -1396,7 +1396,13 @@ def import_rows(db, bit, source_type, url, source_bytes):
             rows = (dict(zip(headers, row)) for row in reader)
         else:
             rows, _ = rows_from_file(fp, Format.TSV if source_type == "tsv" else Format.CSV)
-        db[bit].insert_all(tracker.wrap(rows), alter=True)
+        try:
+            db[bit].insert_all(tracker.wrap(rows), alter=True)
+        except RowError:
+            raise ValueError(
+                "{} has a row with more fields than the header. "
+                "Check for missing quotes around fields containing delimiters.".format(file_name(url))
+            ) from None
         if from_repo and not tracker.types:
             # A file with just a header still gets an empty table
             text = TextIOWrapper(BytesIO(source_bytes), encoding="utf-8-sig")
