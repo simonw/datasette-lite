@@ -588,3 +588,23 @@ def test_parquet(page, static_server):
         + "/?parquet=https://github.com/Teradata/kylo/blob/master/samples/sample-data/parquet/userdata1.parquet#/data/userdata1",
     )
     expect(frame.locator("h3").first).to_contain_text("1,000 rows")
+
+
+def test_parquet_nested_columns(page, static_server):
+    "Lists and structs become JSON, as they do for ?json="
+    boot(page, static_server + "/?parquet=" + F + "nested.parquet")
+    base = iframe_base(page)
+    rows = table_json(page, base + "/data/nested.json?_shape=array")
+    for row in rows:
+        for column in ("roles", "grid", "site"):
+            row[column] = row[column] and json.loads(row[column])
+    assert rows == [
+        {
+            "rowid": 1,
+            "name": "Hospital",
+            "roles": ["RO1", "RO2"],
+            "grid": [[1, 2], [3]],
+            "site": {"town": "Leeds", "beds": [10, 20]},
+        },
+        {"rowid": 2, "name": "Clinic", "roles": [], "grid": None, "site": None},
+    ]

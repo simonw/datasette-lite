@@ -1447,7 +1447,13 @@ def import_rows(db, bit, source_type, url, source_bytes):
         import pyarrow.parquet
         with open("parquet.parquet", "wb") as fp:
             fp.write(source_bytes)
-        df = pyarrow.parquet.read_table("parquet.parquet").to_pandas()
+        table = pyarrow.parquet.read_table("parquet.parquet")
+        df = table.to_pandas()
+        # pandas turns lists into numpy arrays, which sqlite-utils can't store.
+        # Python lists and dicts are stored as JSON
+        for field in table.schema:
+            if pyarrow.types.is_nested(field.type):
+                df[field.name] = table[field.name].to_pylist()
         # sqlite-utils can't store pandas Timestamps - use ISO strings
         for column in df.select_dtypes(include=["datetime", "datetimetz"]).columns:
             df[column] = df[column].map(

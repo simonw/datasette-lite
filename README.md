@@ -219,6 +219,8 @@ Can be loaded like this:
 
 https://lite.datasette.io/?parquet=https://github.com/Teradata/kylo/blob/master/samples/sample-data/parquet/userdata1.parquet
 
+Columns that contain lists or structs are stored as JSON.
+
 ## Initializing with SQL
 
 You can also initialize the `data.db` database by passing the URL to a SQL file. The easiest way to do this is to create a [GitHub Gist](https://gist.github.com/).
