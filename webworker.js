@@ -79,9 +79,10 @@ const downloads = new Map();
 // server answered with an error status. Rejects if there was no answer.
 async function fetchFile(url) {
   const step = startStep("Downloading " + url);
+  const fileUrl = isAtUri(url) ? await dbshareFileUrl(url) : url;
   let response;
   try {
-    response = await fetch(url);
+    response = await fetch(fileUrl);
   } catch (error) {
     throw new Error(`Could not load ${url}: ${(error && error.message) || error}`);
   }
@@ -116,6 +117,87 @@ async function fetchFile(url) {
   finishStep(step, {bytes: received});
   return {ok: true, status: response.status, bytes};
 }
+
+// JS-BEGIN dbshare
+// ?url=at://<did or handle>/town.dbshare.database/<rkey> is a database shared
+// on https://dbshare.town - a record in its owner's atproto repository, which
+// refers to a SQLite file by the hash of its content. That hash, and so the
+// file's own URL, changes each time the owner uploads a new version. The at://
+// URI does not, so the record is looked up each time the file is downloaded.
+const DBSHARE_COLLECTION = "town.dbshare.database";
+
+function isAtUri(url) {
+  return url.startsWith("at://");
+}
+
+function parseDbshareUri(uri) {
+  const [authority, collection, rkey, ...rest] = uri.slice("at://".length).split("/");
+  if (!authority || collection !== DBSHARE_COLLECTION || !rkey || rest.length) {
+    throw new Error(
+      `${uri} is not a dbshare.town database: ` +
+      `expected at://<did or handle>/${DBSHARE_COLLECTION}/<rkey>`
+    );
+  }
+  return {authority, rkey};
+}
+
+// The current URL of the SQLite file for a database on dbshare.town
+async function dbshareFileUrl(uri) {
+  const {authority, rkey} = parseDbshareUri(uri);
+
+  async function getJson(url) {
+    let response;
+    try {
+      // Never a stale record: it would name a file that has been deleted
+      response = await fetch(url, {cache: "no-cache"});
+    } catch (error) {
+      throw new Error(`Could not look up ${uri}: ${url}: ${(error && error.message) || error}`);
+    }
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(
+        `Could not look up ${uri}: HTTP ${response.status} ${data.message || response.statusText}`
+      );
+    }
+    return data;
+  }
+
+  // Handle -> DID -> the server (PDS) with the owner's repository
+  let did = authority;
+  if (!did.startsWith("did:")) {
+    ({did} = await getJson(
+      "https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?" +
+      new URLSearchParams({handle: authority})
+    ));
+  }
+  let didDocumentUrl;
+  if (did.startsWith("did:plc:")) {
+    didDocumentUrl = "https://plc.directory/" + did;
+  } else if (did.startsWith("did:web:")) {
+    const host = decodeURIComponent(did.slice("did:web:".length));
+    didDocumentUrl = `https://${host}/.well-known/did.json`;
+  } else {
+    throw new Error(`Could not look up ${uri}: ${did} is not a did:plc or did:web`);
+  }
+  const didDocument = await getJson(didDocumentUrl);
+  const pds = (didDocument.service || []).find(({id}) => id.endsWith("#atproto_pds"));
+  if (!pds) {
+    throw new Error(`Could not look up ${uri}: ${did} has no PDS`);
+  }
+
+  const xrpc = (method, params) =>
+    new URL(`/xrpc/${method}?` + new URLSearchParams(params), pds.serviceEndpoint).href;
+  const {value} = await getJson(
+    xrpc("com.atproto.repo.getRecord", {repo: did, collection: DBSHARE_COLLECTION, rkey})
+  );
+  // Other types of content, and formats other than SQLite, may be added
+  const {file, format} = value.content || {};
+  if (!file || !file.ref || format !== "sqlite") {
+    throw new Error(`${uri} is not a SQLite database` + (format ? `: its format is ${format}` : ""));
+  }
+  return xrpc("com.atproto.sync.getBlob", {did, cid: file.ref.$link});
+}
+// JS-END dbshare
 
 // Start downloading a file that download() will be called for later
 function prefetch(url) {
@@ -352,8 +434,11 @@ async function findSqliteWheelUrl(version, baseUrl, pythonTag, platformTag) {
 function databaseFiles(sqliteUrls) {
   // Each database is saved as <name>.db, so <name> is what Datasette calls it.
   // Names must stay stable: they are part of every shared #/name/table link.
+  // An at:// URI has .db in the middle of it, and is named after its rkey.
   const baseNames = sqliteUrls.map(
-    url => stem(url.split('.db')[0].split('/').slice(-1)[0])
+    url => isAtUri(url)
+      ? parseDbshareUri(url).rkey
+      : stem(url.split('.db')[0].split('/').slice(-1)[0])
   );
   const reservedNames = new Set(baseNames);
   const usedNames = new Set();
