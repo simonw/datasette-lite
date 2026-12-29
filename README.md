@@ -199,6 +199,16 @@ Some examples to try out:
 - [Global Power Plants](https://lite.datasette.io/?url=https://datasette.io/global-power-plants.db) - 33,000 power plants around the world
 - [United States members of congress](https://lite.datasette.io/?url=https://datasette.io/legislators.db) - the example database from the [Learn SQL with Datasette](https://datasette.io/tutorials/learn-sql) tutorial
 
+### Databases on dbshare.town
+
+[dbshare.town](https://dbshare.town/) hosts SQLite databases on the [AT Protocol](https://atproto.com/). Pass the `at://` URI of a `town.dbshare.database` record to `?url=` to open one:
+
+    https://lite.datasette.io/?url=at://did:plc:fjqvlcfakpht4exffejyfc25/town.dbshare.database/3n5r4bu5j6x2o
+
+The URL of the file itself includes a hash of its content, so it stops working when the owner uploads a new version. The `at://` URI always opens the current version. The database is named after the last part of the URI.
+
+A handle such as `alexgarcia.xyz` works in place of the `did:plc:...` identifier, but the link will break if the owner changes their handle. Handles are looked up using `public.api.bsky.app`, and `did:plc` identifiers using `plc.directory`.
+
 ## Exporting a SQLite database
 
 Add `?export=1` to enable the built-in export plugin. On a database page, open **Database actions** and choose **Export this database** to download a timestamped SQLite file. [Try it with the content database](https://lite.datasette.io/?export=1#/content).
@@ -444,6 +454,7 @@ uv run --python 3.12 \
 - `tests/test_url_patterns.py` - every supported `?` option and `#` URL pattern, using the small files in `tests/fixtures/`.
 - `tests/test_plugins_and_post.py` - JavaScript (core and plugins), POST forms, CSRF, sign-in, uploads, downloads, the 1.0 alpha write API, multiple tabs, other pages open on the same origin, worker failures, a cross-origin page in the iframe and service worker restarts.
 - `tests/test_manage_plugins.py` - the Manage plugins dialog: installing and removing plugins in the running Datasette, and starting again in a new worker when that is not possible.
+- `tests/test_dbshare.py` - opening `at://` URIs of databases on dbshare.town, with the atproto servers mocked.
 - `tests/test_wheel_fallback.py` - when Lite should use a local pure Python wheel for a plugin dependency.
 - `tests/test_export_database.py` - downloading SQLite snapshots with `?export=1`, including edits made in the browser.
 - `tests/test_streaming.py` - responses that arrive over time, using the plugin in `tests/plugins/`.

@@ -1115,6 +1115,11 @@ async function openManagePlugins(doc, link) {
 // --- The "Load SQLite DB by URL" etc buttons ----------------------------------
 
 async function checkUrl(url, contentTypes) {
+  if (url.startsWith("at://")) {
+    // Not something fetch() can check. The worker looks it up, and any error
+    // from that is shown.
+    return true;
+  }
   try {
     const response = await fetch(url, {method: "HEAD"});
     if (response.status != 200) {
